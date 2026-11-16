@@ -1,5 +1,20 @@
 import { useRef, useState, useCallback, useEffect } from "react";
-import { Camera, RotateCcw, Upload } from "lucide-react";
+import {
+  Box,
+  Button,
+  ButtonGroup,
+  Typography,
+  Alert,
+  Stack,
+  IconButton,
+  Paper,
+  Tooltip,
+} from "@mui/material";
+import {
+  PhotoCamera,
+  Refresh,
+  UploadFile,
+} from "@mui/icons-material";
 import { Person } from "@/data/persons";
 import { distanceToSimilarityPercent } from "@/lib/faceDescriptorSimilarity";
 
@@ -9,15 +24,13 @@ export interface FaceResult {
   box: { x: number; y: number; width: number; height: number };
 }
 
-const ACCEPTED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const ACCEPTED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 function isAllowedImageFile(file: File): boolean {
   const mime = file.type.toLowerCase();
-  if (mime && ACCEPTED_MIME_TYPES.has(mime)) return true;
+  if (mime && ACCEPTED_MIME_TYPES.has(mime)) {
+    return true;
+  }
   const name = file.name.toLowerCase();
   return /\.(jpe?g|png|webp)$/.test(name);
 }
@@ -40,19 +53,16 @@ export default function CameraCapture({
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewImgRef = useRef<HTMLImageElement>(null);
+
   const [streaming, setStreaming] = useState(false);
-  /** Falha que impede vídeo (ex.: permissão negada na câmera ativa). */
   const [streamError, setStreamError] = useState("");
-  /** Aviso informativo: uma só câmera ou troca para traseira indisponível. */
-  const [cameraNotice, setCameraNotice] = useState<{
-    variant: "info" | "error";
-    text: string;
-  } | null>(null);
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState("");
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
-  /** Mostra a imagem do arquivo no quadro (em vez só do vídeo ao vivo). */
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState<string | null>(null);
-  const [previewLayoutNonce, setPreviewLayoutNonce] = useState(0);
+  const [previewNonce, setPreviewNonce] = useState(0);
+
+  const isMirrored = facingMode === "user" && !uploadPreviewUrl;
 
   const stopTracks = useCallback(() => {
     const video = videoRef.current;
@@ -65,6 +75,7 @@ export default function CameraCapture({
 
   const startCamera = useCallback(async () => {
     stopTracks();
+    setStreamError("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -77,17 +88,13 @@ export default function CameraCapture({
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         setStreaming(true);
-        setStreamError("");
       }
     } catch {
       if (facingMode === "environment") {
         setFacingMode("user");
-        setCameraNotice({
-          variant: "error",
-          text: "Não foi possível alternar para essa câmera neste dispositivo.",
-        });
+        setCameraNotice("Não foi possível acessar a câmera traseira.");
       } else {
-        setStreamError("Não foi possível acessar a câmera. Verifique as permissões.");
+        setStreamError("Acesso à câmera bloqueado. Por favor, verifique as permissões.");
       }
     }
   }, [facingMode, stopTracks]);
@@ -103,91 +110,61 @@ export default function CameraCapture({
     setUploadPreviewUrl(null);
   }, [facingMode]);
 
-  // Nova consulta no pai zera faceResults: volta ao vídeo ao vivo no quadro.
   useEffect(() => {
     if (faceResults.length === 0 && !scanning && uploadPreviewUrl) {
       setUploadPreviewUrl(null);
     }
   }, [faceResults, scanning, uploadPreviewUrl]);
 
-  // Draw bounding boxes on overlay (vídeo ou imagem enviada)
   useEffect(() => {
-    if (!overlayRef.current) return;
-    const overlay = overlayRef.current;
-    const ctx = overlay.getContext("2d");
-    if (!ctx) return;
+    if (overlayRef.current) {
+      const overlay = overlayRef.current;
+      const ctx = overlay.getContext("2d");
+      if (ctx) {
+        const imgEl = previewImgRef.current;
+        const useStatic = uploadPreviewUrl && imgEl?.complete && imgEl.naturalWidth > 0;
 
-    const imgEl = previewImgRef.current;
-    const useStatic =
-      uploadPreviewUrl &&
-      imgEl?.complete &&
-      imgEl.naturalWidth > 0;
+        let vw = 640;
+        let vh = 480;
+        if (useStatic && imgEl) {
+          vw = imgEl.naturalWidth;
+          vh = imgEl.naturalHeight;
+        } else if (videoRef.current) {
+          vw = videoRef.current.videoWidth || 640;
+          vh = videoRef.current.videoHeight || 480;
+        }
 
-    let vw = 640;
-    let vh = 480;
-    if (useStatic && imgEl) {
-      vw = imgEl.naturalWidth;
-      vh = imgEl.naturalHeight;
-    } else if (videoRef.current) {
-      vw = videoRef.current.videoWidth || 640;
-      vh = videoRef.current.videoHeight || 480;
-    }
+        overlay.width = vw;
+        overlay.height = vh;
+        ctx.clearRect(0, 0, vw, vh);
 
-    overlay.width = vw;
-    overlay.height = vh;
-    ctx.clearRect(0, 0, vw, vh);
+        if (faceResults && faceResults.length > 0) {
+          faceResults.forEach((result) => {
+            const { x, y, width, height } = result.box;
+            const isMatch = result.person !== null;
 
-    if (!faceResults || faceResults.length === 0) return;
+            ctx.strokeStyle = isMatch ? "#3FAB37" : "#E40F18";
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x, y, width, height);
 
-    faceResults.forEach((result) => {
-      const { x, y, width, height } = result.box;
-      const isMatch = result.person !== null;
+            const label = isMatch
+              ? `${result.person!.name} (${distanceToSimilarityPercent(result.distance)}%)`
+              : "Não Identificado";
 
-      // Box
-      ctx.strokeStyle = isMatch ? "#22c55e" : "#ef4444";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(x, y, width, height);
+            ctx.font = "bold 15px Arial";
+            const textWidth = ctx.measureText(label).width;
+            const labelHeight = 24;
 
-      // Label background
-      const label = isMatch
-        ? `${result.person!.name} (${distanceToSimilarityPercent(result.distance)}%)`
-        : "Desconhecido";
-      ctx.font = "bold 16px sans-serif";
-      const textWidth = ctx.measureText(label).width;
-      const labelHeight = 24;
-      ctx.fillStyle = isMatch ? "rgba(34,197,94,0.85)" : "rgba(239,68,68,0.85)";
-      ctx.fillRect(x, y - labelHeight - 2, textWidth + 12, labelHeight);
+            ctx.fillStyle = isMatch ? "rgba(63, 171, 55, 0.9)" : "rgba(228, 15, 24, 0.9)";
+            ctx.fillRect(x, y - labelHeight - 2, textWidth + 12, labelHeight);
 
-      // Label text
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(label, x + 6, y - 8);
-    });
-  }, [faceResults, uploadPreviewUrl, previewLayoutNonce]);
-
-  const handleSelectFrontal = useCallback(() => {
-    if (scanning) return;
-    setCameraNotice(null);
-    setFacingMode("user");
-  }, [scanning]);
-
-  const handleSelectTraseira = useCallback(async () => {
-    if (scanning) return;
-    setCameraNotice(null);
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoInputs = devices.filter((d) => d.kind === "videoinput");
-      if (videoInputs.length === 1) {
-        setCameraNotice({
-          variant: "info",
-          text: "Este dispositivo possui apenas uma câmera disponível.",
-        });
-        return;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(label, x + 6, y - 7);
+          });
+        }
       }
-      setFacingMode("environment");
-    } catch {
-      setFacingMode("environment");
     }
-  }, [scanning]);
+  }, [faceResults, uploadPreviewUrl, previewNonce]);
 
   const dispatchImage = (dataUrl: string) => {
     if (onMultiCapture) {
@@ -199,186 +176,252 @@ export default function CameraCapture({
 
   const capture = () => {
     setUploadPreviewUrl(null);
-    if (!videoRef.current || !canvasRef.current) return;
-    const ctx = canvasRef.current.getContext("2d");
-    if (!ctx) return;
-    canvasRef.current.width = videoRef.current.videoWidth;
-    canvasRef.current.height = videoRef.current.videoHeight;
-    ctx.drawImage(videoRef.current, 0, 0);
-    const dataUrl = canvasRef.current.toDataURL("image/jpeg", 0.9);
-    dispatchImage(dataUrl);
+    if (videoRef.current && canvasRef.current) {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        if (isMirrored) {
+          ctx.translate(canvas.width, 0);
+          ctx.scale(-1, 1);
+        }
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+        dispatchImage(dataUrl);
+      }
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     setUploadError("");
-    if (!file) return;
 
-    if (!isAllowedImageFile(file)) {
-      setUploadError("Formato inválido. Envie uma imagem JPG, JPEG, PNG ou WEBP.");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result;
-      if (typeof dataUrl === "string") {
-        setUploadPreviewUrl(dataUrl);
-        dispatchImage(dataUrl);
+    if (file) {
+      if (isAllowedImageFile(file)) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = reader.result;
+          if (typeof dataUrl === "string") {
+            setUploadPreviewUrl(dataUrl);
+            dispatchImage(dataUrl);
+          }
+        };
+        reader.onerror = () => {
+          setUploadError("Falha ao ler o arquivo selecionado.");
+        };
+        reader.readAsDataURL(file);
+      } else {
+        setUploadError("Formato de imagem não suportado. Utilize JPG, PNG ou WEBP.");
       }
-    };
-    reader.onerror = () => {
-      setUploadError("Não foi possível ler o arquivo. Tente outra imagem.");
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   return (
-    <div className="flex w-full min-w-0 max-w-full flex-col items-center gap-3 sm:gap-4">
-      <fieldset className="m-0 flex w-full min-w-0 max-w-md flex-col gap-2 border-0 p-0">
-        <legend className="sr-only">Câmera</legend>
-        <p className="text-[10px] font-heading uppercase tracking-widest text-muted-foreground text-center">
-          Câmera
-        </p>
-        <div className="flex gap-2 justify-center">
-          <button
-            type="button"
-            onClick={handleSelectFrontal}
+    <Box sx={{ width: "100%", display: "flex", flexDirection: "column", gap: 2 }}>
+      {/* Controles superiores sobrepostos ou junto da seleção da câmera */}
+      <Box
+        sx={{
+          width: "100%",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          px: 0.5,
+        }}
+      >
+        <Box sx={{ display: "inline-flex" }}>
+          <Button
+            variant={facingMode === "user" ? "contained" : "text"}
+            onClick={() => setFacingMode("user")}
             disabled={scanning}
-            aria-pressed={facingMode === "user"}
-            className={`flex-1 max-w-[9rem] px-3 py-2 rounded-lg font-heading font-semibold uppercase tracking-wider text-xs transition disabled:opacity-40 disabled:cursor-not-allowed ${
-              facingMode === "user"
-                ? "bg-primary text-primary-foreground glow-primary"
-                : "bg-secondary text-secondary-foreground hover:brightness-110"
-            }`}
+            disableElevation
+            sx={{
+              bgcolor: facingMode === "user" ? "primary.main" : "action.hover",
+              color: facingMode === "user" ? "#ffffff" : "text.primary",
+              borderRadius: "999px 0 0 999px",
+              px: 2.5,
+              py: 0.8,
+              fontWeight: 600,
+              fontSize: "0.85rem",
+              "&:hover": {
+                bgcolor: facingMode === "user" ? "primary.dark" : "action.selected",
+              },
+            }}
           >
             Frontal
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSelectTraseira()}
+          </Button>
+          <Button
+            variant={facingMode === "environment" ? "contained" : "text"}
+            onClick={() => setFacingMode("environment")}
             disabled={scanning}
-            aria-pressed={facingMode === "environment"}
-            className={`flex-1 max-w-[9rem] px-3 py-2 rounded-lg font-heading font-semibold uppercase tracking-wider text-xs transition disabled:opacity-40 disabled:cursor-not-allowed ${
-              facingMode === "environment"
-                ? "bg-primary text-primary-foreground glow-primary"
-                : "bg-secondary text-secondary-foreground hover:brightness-110"
-            }`}
+            disableElevation
+            sx={{
+              bgcolor: facingMode === "environment" ? "primary.main" : "action.hover",
+              color: facingMode === "environment" ? "#ffffff" : "text.primary",
+              borderRadius: "0 999px 999px 0",
+              px: 2.5,
+              py: 0.8,
+              fontWeight: 600,
+              fontSize: "0.85rem",
+              "&:hover": {
+                bgcolor: facingMode === "environment" ? "primary.dark" : "action.selected",
+              },
+            }}
           >
             Traseira
-          </button>
-        </div>
-      </fieldset>
+          </Button>
+        </Box>
 
-      {/* Proporção 4:3; no mobile limita largura por altura (svh) para não ocupar a tela inteira. */}
-      <div className="relative mx-auto aspect-[4/3] w-full min-w-0 max-w-[min(100%,28rem,calc(52svh*4/3))] overflow-hidden rounded-lg border-2 border-primary/50 glow-primary sm:max-w-md">
-        {scanning && (
-          <div className="absolute inset-0 z-10 pointer-events-none">
-            <div className="absolute inset-x-0 h-1 bg-primary/60 animate-scan" />
-          </div>
-        )}
-        {/* Corner brackets */}
-        <div className="absolute top-2 left-2 z-10 h-6 w-6 border-l-2 border-t-2 border-primary" />
-        <div className="absolute top-2 right-2 z-10 h-6 w-6 border-r-2 border-t-2 border-primary" />
-        <div className="absolute bottom-2 left-2 z-10 h-6 w-6 border-b-2 border-l-2 border-primary" />
-        <div className="absolute bottom-2 right-2 z-10 h-6 w-6 border-b-2 border-r-2 border-primary" />
+        <Tooltip title="Reiniciar Câmera">
+          <IconButton
+            size="small"
+            onClick={() => void startCamera()}
+            sx={{
+              bgcolor: "action.hover",
+              color: "text.secondary",
+              borderRadius: "50%",
+              p: 1.1,
+              "&:hover": {
+                color: "text.primary",
+                bgcolor: "action.selected",
+              },
+            }}
+          >
+            <Refresh fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Box>
 
-        {uploadPreviewUrl && (
-          <div className="absolute left-1/2 top-2 z-[15] -translate-x-1/2 rounded-md border border-primary/40 bg-background/90 px-2 py-1 text-[10px] font-heading uppercase tracking-wider text-primary">
-            Imagem enviada
-          </div>
-        )}
-
+      <Paper
+        elevation={0}
+        sx={{
+          position: "relative",
+          width: "100%",
+          aspectRatio: "4/3",
+          overflow: "hidden",
+          borderRadius: 3,
+          bgcolor: "black",
+          border: 0,
+        }}
+      >
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className={`absolute inset-0 z-0 h-full w-full bg-muted object-cover ${
-            uploadPreviewUrl ? "invisible" : ""
-          }`}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            transform: isMirrored ? "scaleX(-1)" : "none",
+            display: uploadPreviewUrl ? "none" : "block",
+          }}
         />
+
         {uploadPreviewUrl && (
-          <img
+          <Box
+            component="img"
             ref={previewImgRef}
             src={uploadPreviewUrl}
-            alt="Imagem selecionada para análise"
-            className="absolute inset-0 z-[5] h-full w-full bg-muted object-cover"
-            onLoad={() => setPreviewLayoutNonce((n) => n + 1)}
+            alt="Imagem analisada"
+            onLoad={() => setPreviewNonce((n) => n + 1)}
+            sx={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              bgcolor: "black",
+            }}
           />
         )}
-        {/* Overlay canvas for bounding boxes */}
+
         <canvas
           ref={overlayRef}
-          className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            pointerEvents: "none",
+            zIndex: 10,
+          }}
         />
-        <canvas ref={canvasRef} className="hidden" />
+        <canvas ref={canvasRef} style={{ display: "none" }} />
 
         {streamError && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 p-4">
-            <p className="text-destructive text-center text-sm">{streamError}</p>
-          </div>
+          <Box
+            sx={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              p: 2,
+              bgcolor: "rgba(0,0,0,0.8)",
+            }}
+          >
+            <Alert severity="error">{streamError}</Alert>
+          </Box>
         )}
-      </div>
+      </Paper>
 
-      {cameraNotice && (
-        <p
-          className={`text-center text-sm max-w-md px-2 ${
-            cameraNotice.variant === "error"
-              ? "text-destructive"
-              : "text-muted-foreground"
-          }`}
-          role={cameraNotice.variant === "error" ? "alert" : "status"}
-        >
-          {cameraNotice.text}
-        </p>
-      )}
+      {cameraNotice && <Alert severity="info">{cameraNotice}</Alert>}
+      {uploadError && <Alert severity="error">{uploadError}</Alert>}
 
-      {uploadError && (
-        <p className="text-destructive text-center text-sm max-w-md px-2" role="alert">
-          {uploadError}
-        </p>
-      )}
-
-      <div className="flex w-full min-w-0 max-w-md flex-wrap justify-center gap-2 sm:gap-3">
-        <button
+      <Stack direction="row" spacing={2} justifyContent="center" sx={{ width: "100%", pt: 1 }}>
+        <Button
+          variant="contained"
+          color="primary"
+          size="large"
+          disableElevation
+          startIcon={<PhotoCamera />}
           onClick={capture}
           disabled={!streaming || scanning}
-          className="flex flex-1 min-w-[8.5rem] items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 font-heading text-sm font-semibold uppercase tracking-wider text-primary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 glow-primary sm:min-w-0 sm:flex-none sm:px-6 sm:py-3"
-        >
-          <Camera className="h-5 w-5 shrink-0" />
-          {scanning ? "Analisando..." : "Capturar"}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setCameraNotice(null);
-            void startCamera();
+          sx={{
+            flex: 1,
+            maxWidth: 240,
+            py: 1.3,
+            fontWeight: "bold",
+            borderRadius: 2.5,
           }}
-          className="flex items-center justify-center gap-2 rounded-lg bg-secondary px-3 py-2.5 font-heading text-sm font-semibold uppercase tracking-wider text-secondary-foreground transition hover:brightness-110 sm:px-4 sm:py-3"
-          title="Reiniciar câmera"
         >
-          <RotateCcw className="h-4 w-4 shrink-0" />
-        </button>
-        <button
-          type="button"
+          {scanning ? "Analisando..." : "Identificar Rosto"}
+        </Button>
+
+        <Button
+          variant="text"
+          startIcon={<UploadFile />}
           onClick={() => fileInputRef.current?.click()}
           disabled={scanning}
-          className="flex min-w-0 flex-1 basis-full items-center justify-center gap-2 rounded-lg bg-secondary px-3 py-2.5 font-heading text-sm font-semibold uppercase tracking-wider text-secondary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:basis-auto sm:flex-none sm:px-4 sm:py-3"
+          sx={{
+            bgcolor: "action.hover",
+            color: "text.primary",
+            px: 2.5,
+            py: 1.3,
+            fontWeight: 600,
+            borderRadius: 2.5,
+            "&:hover": {
+              bgcolor: "action.selected",
+            },
+          }}
         >
-          <Upload className="h-4 w-4 shrink-0" />
-          <span className="truncate">Enviar imagem</span>
-        </button>
+          Enviar Foto
+        </Button>
         <input
           ref={fileInputRef}
           type="file"
-          className="hidden"
+          hidden
           accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
           onChange={handleFileChange}
-          aria-label="Enviar imagem do dispositivo"
         />
-      </div>
-    </div>
+      </Stack>
+    </Box>
   );
 }

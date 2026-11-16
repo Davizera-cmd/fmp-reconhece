@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import * as faceapi from "face-api.js";
-import { Person, initialPersons, getPersonPhotoSources, BodyMark } from "@/data/persons";
+import { Person, loadStoredPersons, saveStoredPersons, getPersonPhotoSources } from "@/data/persons";
 import {
   FACE_MATCH_DISTANCE_THRESHOLD,
   distanceToSimilarityPercent,
@@ -12,7 +12,6 @@ interface LabeledPerson {
   descriptor: Float32Array;
 }
 
-/** Pesos oficiais do face-api.js (CORS ok); usa se /models no site falhar. */
 const REMOTE_MODEL_BASE =
   "https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights";
 
@@ -22,22 +21,24 @@ async function descriptorFromImage(imageSrc: string): Promise<Float32Array | nul
     .detectSingleFace(img)
     .withFaceLandmarks()
     .withFaceDescriptor();
-  return detection?.descriptor ?? null;
+  return detection ? detection.descriptor : null;
 }
 
-async function addPersonDescriptors(person: Person, labeled: LabeledPerson[]) {
-  for (const photoSrc of getPersonPhotoSources(person)) {
+async function addPersonDescriptors(person: Person, labeled: LabeledPerson[]): Promise<void> {
+  const photoSources = getPersonPhotoSources(person);
+  for (const photoSrc of photoSources) {
     try {
       const descriptor = await descriptorFromImage(photoSrc);
       if (descriptor) {
         labeled.push({ person, descriptor });
       }
     } catch (e) {
-      console.warn(`Could not process photo for ${person.name}:`, e);
+      console.warn(`Não foi possível processar foto de ${person.name}:`, e);
     }
   }
 }
-async function loadFaceModels(modelBaseUri: string) {
+
+async function loadFaceModels(modelBaseUri: string): Promise<void> {
   await Promise.all([
     faceapi.nets.ssdMobilenetv1.loadFromUri(modelBaseUri),
     faceapi.nets.faceLandmark68Net.loadFromUri(modelBaseUri),
@@ -49,11 +50,10 @@ export function useFaceRecognition() {
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [persons, setPersons] = useState<Person[]>(initialPersons);
+  const [persons, setPersons] = useState<Person[]>(() => loadStoredPersons());
   const labeledRef = useRef<LabeledPerson[]>([]);
   const [dbReady, setDbReady] = useState(false);
 
-  // Load models (pasta local em public/models no deploy; senão CDN do repositório oficial)
   useEffect(() => {
     const load = async () => {
       const base = import.meta.env.BASE_URL.endsWith("/")
@@ -63,68 +63,72 @@ export function useFaceRecognition() {
       try {
         await loadFaceModels(localModels);
       } catch (e) {
-        console.warn("Modelos locais indisponíveis, usando CDN:", e);
+        console.warn("Modelos locais indisponíveis, utilizando CDN remota:", e);
         await loadFaceModels(REMOTE_MODEL_BASE);
       }
       setModelsLoaded(true);
       setLoading(false);
     };
+
     load().catch((e) => {
-      console.error("Failed to load models:", e);
       const msg = e instanceof Error ? e.message : String(e);
       setLoadError(msg);
       setLoading(false);
     });
   }, []);
 
-  // Build face descriptors from person images
   const buildDatabase = useCallback(async () => {
-    if (!modelsLoaded) return;
-    setLoading(true);
-    const labeled: LabeledPerson[] = [];
-    try {
-      for (const person of persons) {
-        await addPersonDescriptors(person, labeled);
+    if (modelsLoaded) {
+      setLoading(true);
+      const labeled: LabeledPerson[] = [];
+      try {
+        for (const person of persons) {
+          await addPersonDescriptors(person, labeled);
+        }
+        labeledRef.current = labeled;
+      } finally {
+        setDbReady(true);
+        setLoading(false);
       }
-      labeledRef.current = labeled;
-    } finally {
-      setDbReady(true);
-      setLoading(false);
     }
   }, [modelsLoaded, persons]);
 
   useEffect(() => {
-    if (modelsLoaded) buildDatabase();
+    if (modelsLoaded) {
+      buildDatabase();
+    }
   }, [modelsLoaded, buildDatabase]);
 
-  // Match a single face
   const matchFace = useCallback(
     async (
       imageElement: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
     ): Promise<{ person: Person; distance: number } | null> => {
-      if (!dbReady || labeledRef.current.length === 0) return null;
-      const detection = await faceapi
-        .detectSingleFace(imageElement)
-        .withFaceLandmarks()
-        .withFaceDescriptor();
-      if (!detection) return null;
-      let bestMatch: { person: Person; distance: number } | null = null;
-      for (const entry of labeledRef.current) {
-        const distance = faceapi.euclideanDistance(detection.descriptor, entry.descriptor);
-        if (!bestMatch || distance < bestMatch.distance) {
-          bestMatch = { person: entry.person, distance };
+      if (dbReady && labeledRef.current.length > 0) {
+        const detection = await faceapi
+          .detectSingleFace(imageElement)
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+
+        if (detection) {
+          let bestMatch: { person: Person; distance: number } | null = null;
+          for (const entry of labeledRef.current) {
+            const distance = faceapi.euclideanDistance(detection.descriptor, entry.descriptor);
+            if (!bestMatch || distance < bestMatch.distance) {
+              bestMatch = { person: entry.person, distance };
+            }
+          }
+
+          if (bestMatch && bestMatch.distance < FACE_MATCH_DISTANCE_THRESHOLD) {
+            logFaceMatchDebug("matchFace", bestMatch.distance, distanceToSimilarityPercent(bestMatch.distance));
+            return bestMatch;
+          }
         }
-      }
-      if (bestMatch && bestMatch.distance < FACE_MATCH_DISTANCE_THRESHOLD) {
-        logFaceMatchDebug("matchFace", bestMatch.distance, distanceToSimilarityPercent(bestMatch.distance));
-        return bestMatch;
       }
       return null;
     },
     [dbReady]
   );
 
-  // Match ALL faces in an image
   const matchAllFaces = useCallback(
     async (
       imageElement: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
@@ -135,65 +139,81 @@ export function useFaceRecognition() {
         box: { x: number; y: number; width: number; height: number };
       }>
     > => {
-      if (!dbReady) return [];
-      const detections = await faceapi
-        .detectAllFaces(imageElement)
-        .withFaceLandmarks()
-        .withFaceDescriptors();
-      if (!detections || detections.length === 0) return [];
+      if (dbReady) {
+        const detections = await faceapi
+          .detectAllFaces(imageElement)
+          .withFaceLandmarks()
+          .withFaceDescriptors();
 
-      return detections.map((det, index) => {
-        const { x, y, width, height } = det.detection.box;
-        let bestMatch: { person: Person; distance: number } | null = null;
-        for (const entry of labeledRef.current) {
-          const distance = faceapi.euclideanDistance(det.descriptor, entry.descriptor);
-          if (!bestMatch || distance < bestMatch.distance) {
-            bestMatch = { person: entry.person, distance };
-          }
+        if (detections && detections.length > 0) {
+          return detections.map((det, index) => {
+            const { x, y, width, height } = det.detection.box;
+            let bestMatch: { person: Person; distance: number } | null = null;
+            for (const entry of labeledRef.current) {
+              const distance = faceapi.euclideanDistance(det.descriptor, entry.descriptor);
+              if (!bestMatch || distance < bestMatch.distance) {
+                bestMatch = { person: entry.person, distance };
+              }
+            }
+            if (bestMatch && bestMatch.distance < FACE_MATCH_DISTANCE_THRESHOLD) {
+              const sim = distanceToSimilarityPercent(bestMatch.distance);
+              logFaceMatchDebug(`matchAllFaces#${index} -> ${bestMatch.person.name}`, bestMatch.distance, sim);
+              return { person: bestMatch.person, distance: bestMatch.distance, box: { x, y, width, height } };
+            }
+            return { person: null, distance: null, box: { x, y, width, height } };
+          });
         }
-        if (bestMatch && bestMatch.distance < FACE_MATCH_DISTANCE_THRESHOLD) {
-          const sim = distanceToSimilarityPercent(bestMatch.distance);
-          logFaceMatchDebug(`matchAllFaces#${index} → ${bestMatch.person.name}`, bestMatch.distance, sim);
-          return { person: bestMatch.person, distance: bestMatch.distance, box: { x, y, width, height } };
-        }
-        return { person: null, distance: null, box: { x, y, width, height } };
-      });
+      }
+      return [];
     },
     [dbReady]
   );
 
-  // Add a new person
   const addPerson = useCallback(
-    async (
-      name: string,
-      imageSrc: string,
-      options?: {
-        notes?: string;
-        bodyMarks?: Omit<BodyMark, "id">[];
-        additionalPhotos?: string[];
-      }
-    ) => {
+    async (name: string, imageSrc: string, additionalPhotos: string[] = []): Promise<Person> => {
       const newPerson: Person = {
         id: crypto.randomUUID(),
-        name,
+        name: name.trim(),
         imageSrc,
-        notes: options?.notes || "",
-        bodyMarks: (options?.bodyMarks ?? []).map((mark) => ({
-          ...mark,
-          id: crypto.randomUUID(),
-          observation: mark.observation?.trim() || "",
-        })),
-        additionalPhotos: options?.additionalPhotos ?? [],
+        additionalPhotos,
         registeredAt: new Date().toISOString().split("T")[0],
       };
-      setPersons((prev) => [...prev, newPerson]);
+
+      setPersons((prev) => {
+        const updated = [...prev, newPerson];
+        saveStoredPersons(updated);
+        return updated;
+      });
 
       await addPersonDescriptors(newPerson, labeledRef.current);
-
       return newPerson;
     },
     []
   );
 
-  return { modelsLoaded, loading, loadError, dbReady, persons, matchFace, matchAllFaces, addPerson };
+  const removePerson = useCallback((id: string) => {
+    setPersons((prev) => {
+      const updated = prev.filter((p) => p.id !== id);
+      saveStoredPersons(updated);
+      return updated;
+    });
+  }, []);
+
+  const importPersons = useCallback((importedList: Person[]) => {
+    setPersons(importedList);
+    saveStoredPersons(importedList);
+  }, []);
+
+  return {
+    modelsLoaded,
+    loading,
+    loadError,
+    dbReady,
+    persons,
+    matchFace,
+    matchAllFaces,
+    addPerson,
+    removePerson,
+    importPersons,
+  };
 }

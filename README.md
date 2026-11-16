@@ -1,63 +1,59 @@
-# Reconhecimento facial
+# FMP Reconhece — Sistema de Reconhecimento Facial
 
-Aplicação web para consulta e cadastro rápido com **reconhecimento facial** no navegador, usando modelos locais/CDN do **face-api.js**.
-
----
-
-## Documentação
-
-**SISTEMA DE RECONHECIMENTO FACIAL**
-
-| | |
-| --- | --- |
-| **Projeto** | Reconhecimento facial |
-| **Base técnica** | React + Vite + face-api.js |
-| **Data de elaboração** | Abril de 2026 |
-
-**Alunos**
-
-- Letícia Tambani  
-- Marcelo Marques de Souza  
-- Rithiély Schmitt  
+Sistema de reconhecimento e identificação facial acadêmico desenvolvido com a identidade visual e padrão institucional da **Faculdade Municipal de Palhoça (FMP)**.
 
 ---
 
-## Funcionalidades (resumo)
+## 🎯 Objetivo do Sistema
 
-- Captura pela **câmera** (frontal / traseira quando disponível) e **envio de imagem** (JPG, PNG, WEBP).
-- Detecção de múltiplos rostos, correspondência com base em memória e **cadastro rápido** de pessoa desconhecida.
-- Interface pensada para uso institucional (PMSC — contexto do cabeçalho da aplicação).
+O objetivo deste projeto é fornecer uma plataforma moderna, acessível e intuitiva para autenticação e identificação facial biométrica, atendendo aos seguintes critérios:
+- **Cadastro Facial Simplificado:** Registro restrito ao nome da pessoa e captura de imagem facial, em conformidade com as diretrizes de privacidade e LGPD (sem coleta de dados sensíveis desnecessários).
+- **Identificação Biométrica Precisa:** Detecção de rostos via webcam ou envio de imagem com cálculo de compatibilidade e exibição imediata do nome identificado.
+- **Tratamento de Desconhecidos:** Alerta visual instantâneo para rostos não cadastrados, com opção imediata de inclusão na base de dados.
+- **Persistência e Privacidade:** Armazenamento dos novos cadastros no navegador local do usuário (`localStorage`), garantindo que nenhum dado biométrico sensível seja transmitido para servidores de terceiros.
+- **Design Institucional FMP:** Interface construída com Material Design (MUI), suporte a Modo Claro e Modo Escuro nativos e paleta de cores institucional.
 
-## Requisitos
+---
 
-- Node.js 18+ (recomendado)
-- Navegador com suporte a **WebRTC** (`getUserMedia`) para a câmera
+## 🛠️ Tecnologias Utilizadas
 
-## Como rodar
+- **Framework & Bundler:** [React 18](https://react.dev/) + [Vite](https://vitejs.dev/) + [TypeScript](https://www.typescriptlang.org/)
+- **Inteligência Artificial & Visão Computacional:** [face-api.js](https://github.com/justadudewhohacks/face-api.js) (Redes neurais MobileNetV1, FaceLandmark68 e FaceRecognitionNet baseadas em TensorFlow.js)
+- **Interface & Componentes:** [Material UI (MUI v9)](https://mui.com/) + `@emotion/react` + `@emotion/styled` + `@mui/icons-material`
+- **Roteamento:** [React Router DOM v6](https://reactrouter.com/)
 
+---
+
+## 🚀 Instruções de Instalação e Uso
+
+### Pré-requisitos
+- [Node.js](https://nodejs.org/) (versão 18 ou superior)
+- Navegador moderno com suporte a WebGL e permissão de câmera (Chrome, Edge, Firefox, Brave, Safari)
+
+### 1. Clonar o Repositório
 ```bash
-npm install
-npm run dev
+git clone https://github.com/Davizera-cmd/fmp-reconhece.git
+cd fmp-reconhece
 ```
 
-Abra o endereço indicado no terminal (por padrão **http://localhost:8080**).
+### 2. Instalar as Dependências
+```bash
+npm install
+```
 
-Outros scripts:
+### 3. Executar o Projeto em Desenvolvimento
+```bash
+npm run dev
+```
+Acesse a aplicação no navegador em: `http://localhost:5173/`
 
-| Comando | Descrição |
-| --- | --- |
-| `npm run build` | Build de produção (inclui passos para GitHub Pages no script) |
-| `npm run preview` | Servir a pasta `dist` após o build |
-| `npm run lint` | ESLint |
-| `npm test` | Testes com Vitest |
+### 4. Gerar Build de Produção
+```bash
+npm run build
+```
+Os arquivos estáticos otimizados serão gerados no diretório `dist/`.
 
-## Estrutura principal
+---
 
-- `src/pages/Index.tsx` — fluxo da tela principal  
-- `src/components/CameraCapture.tsx` — câmera, upload e pré-visualização  
-- `src/hooks/useFaceRecognition.ts` — carregamento dos modelos e matching  
-- `public/models` — pesos do face-api.js (com fallback para CDN oficial)
-
-## Licença / uso
-
-Projeto acadêmico. Uso restrito conforme contexto institucional definido na aplicação.
+## 👨‍💻 Desenvolvido por
+Trabalho acadêmico — Faculdade Municipal de Palhoça (FMP)

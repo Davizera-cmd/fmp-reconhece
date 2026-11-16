@@ -1,21 +1,60 @@
 import { useState, useCallback } from "react";
-import { Shield, Loader2 } from "lucide-react";
+import {
+  AppBar,
+  Toolbar,
+  Typography,
+  Container,
+  Box,
+  Button,
+  Card,
+  IconButton,
+  Tooltip,
+  CircularProgress,
+  Alert,
+  Stack,
+  Avatar,
+  Paper,
+  Chip,
+} from "@mui/material";
+import {
+  Brightness4,
+  Brightness7,
+  Group,
+  CheckCircle,
+  WarningAmber,
+  PersonAdd,
+} from "@mui/icons-material";
 import CameraCapture, { FaceResult } from "@/components/CameraCapture";
 import QuickRegister, { RegisterPayload } from "@/components/QuickRegister";
+import PersonDatabaseDrawer from "@/components/PersonDatabaseDrawer";
 import { useFaceRecognition } from "@/hooks/useFaceRecognition";
+import { useColorMode } from "@/theme/ThemeProvider";
 import { distanceToSimilarityPercent } from "@/lib/faceDescriptorSimilarity";
-import { formatPersonMarks } from "@/data/persons";
+
+import fmpLightLogo from "@/assets/logo/fmplight.jpeg";
+import fmpDarkLogo from "@/assets/logo/fmpdark.jpeg";
 
 type AppState = "camera" | "result" | "register";
 
 export default function Index() {
-  const { loading, loadError, modelsLoaded, dbReady, matchFace, matchAllFaces, addPerson } =
-    useFaceRecognition();
+  const { mode, toggleColorMode } = useColorMode();
+  const {
+    loading,
+    loadError,
+    modelsLoaded,
+    dbReady,
+    persons,
+    matchAllFaces,
+    addPerson,
+    removePerson,
+    importPersons,
+  } = useFaceRecognition();
+
   const [state, setState] = useState<AppState>("camera");
   const [scanning, setScanning] = useState(false);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [faceResults, setFaceResults] = useState<FaceResult[]>([]);
-  const [selectedUnknownIndex, setSelectedUnknownIndex] = useState<number | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const handleMultiCapture = useCallback(
     async (imageDataUrl: string) => {
@@ -24,30 +63,27 @@ export default function Index() {
 
       const img = new Image();
       img.src = imageDataUrl;
-      await new Promise((r) => (img.onload = r));
+      await new Promise((resolve) => {
+        img.onload = resolve;
+      });
 
       const results = await matchAllFaces(img);
       setFaceResults(results);
       setScanning(false);
 
       if (results.length === 0) {
-        // No faces detected at all - go to single result
         setState("result");
       }
-      // Stay on camera view showing bounding boxes
     },
     [matchAllFaces]
   );
 
   const handleRegister = useCallback(
     async (payload: RegisterPayload) => {
-      if (!capturedImage) return;
-      await addPerson(payload.name, capturedImage, {
-        notes: payload.notes,
-        bodyMarks: payload.bodyMarks,
-        additionalPhotos: payload.additionalPhotos,
-      });
-      reset();
+      if (capturedImage) {
+        await addPerson(payload.name, capturedImage, payload.additionalPhotos);
+        reset();
+      }
     },
     [addPerson, capturedImage]
   );
@@ -56,69 +92,166 @@ export default function Index() {
     setState("camera");
     setCapturedImage(null);
     setFaceResults([]);
-    setSelectedUnknownIndex(null);
   };
 
   if (loadError) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="font-heading text-destructive">Não foi possível carregar os modelos de IA</p>
-        <p className="max-w-md text-sm text-muted-foreground">{loadError}</p>
-        <button
-          type="button"
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
-          onClick={() => window.location.reload()}
-        >
-          Tentar novamente
-        </button>
-      </div>
+      <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", p: 3 }}>
+        <Card sx={{ maxWidth: 440, p: 3, textAlign: "center", border: 1, borderColor: "divider" }}>
+          <Alert severity="error" sx={{ mb: 2 }}>
+            Não foi possível carregar os modelos de reconhecimento facial.
+          </Alert>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            {loadError}
+          </Typography>
+          <Button variant="contained" color="primary" onClick={() => window.location.reload()}>
+            Tentar Novamente
+          </Button>
+        </Card>
+      </Box>
     );
   }
 
-  if (!modelsLoaded) {
+  if (!modelsLoaded || !dbReady || loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-        <Loader2 className="h-10 w-10 animate-spin text-primary" />
-        <p className="font-heading text-sm uppercase tracking-widest text-muted-foreground">
-          Carregando modelos de reconhecimento...
-        </p>
-      </div>
-    );
-  }
-
-  if (!dbReady || loading) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-        <Loader2 className="h-10 w-10 animate-spin text-primary" />
-        <p className="font-heading text-sm uppercase tracking-widest text-muted-foreground">
-          Preparando base de rostos cadastrados...
-        </p>
-      </div>
+      <Box
+        sx={{
+          minHeight: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 2,
+        }}
+      >
+        <CircularProgress size={46} color="primary" />
+        <Typography variant="body2" color="text.secondary" fontWeight="bold">
+          Carregando modelos e base de dados...
+        </Typography>
+      </Box>
     );
   }
 
   const unknownFaces = faceResults.filter((r) => r.person === null);
   const knownFaces = faceResults.filter((r) => r.person !== null);
+  const currentLogo = mode === "dark" ? fmpDarkLogo : fmpLightLogo;
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden">
-      {/* Header */}
-      <header className="border-b border-border bg-card/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container max-w-lg mx-auto flex items-center gap-3 py-3 px-4">
-          <div className="p-2 rounded-lg bg-primary/10 border border-primary/30">
-            <Shield className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-base leading-tight">PMSC — São José</h1>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-widest">
-              Sistema de Reconhecimento Facial
-            </p>
-          </div>
-        </div>
-      </header>
+    <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      {/* Header Moderno Clean */}
+      <AppBar
+        position="sticky"
+        elevation={0}
+        sx={{
+          bgcolor: mode === "light" ? "#ffffff" : "#000000",
+          color: mode === "light" ? "#1f2937" : "#ffffff",
+          borderBottom: 1,
+          borderColor: mode === "light" ? "divider" : "#1f1f1f",
+          py: 0.5,
+        }}
+      >
+        <Container maxWidth="md">
+          <Toolbar disableGutters sx={{ justifyContent: "space-between", minHeight: 90 }}>
+            <Stack direction="row" alignItems="center" spacing={2.5}>
+              <Box
+                component="img"
+                src={currentLogo}
+                alt="Faculdade Municipal de Palhoça"
+                sx={{
+                  height: { xs: 58, sm: 72 },
+                  width: "auto",
+                  objectFit: "contain",
+                  display: "block",
+                }}
+              />
+              <Box
+                sx={{
+                  borderLeft: 1,
+                  borderColor: "divider",
+                  pl: 2.5,
+                  display: { xs: "none", sm: "flex" },
+                  flexDirection: "column",
+                  justifyContent: "center",
+                }}
+              >
+                <Typography
+                  variant="h6"
+                  fontWeight="bold"
+                  sx={{
+                    color: "primary.main",
+                    lineHeight: 1.2,
+                    fontSize: "1.2rem",
+                  }}
+                >
+                  FMP Reconhece
+                </Typography>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: mode === "light" ? "text.secondary" : "#9ca3af",
+                    fontSize: "0.78rem",
+                    fontWeight: 500,
+                    lineHeight: 1.2,
+                  }}
+                >
+                  Sistema de Reconhecimento Facial
+                </Typography>
+              </Box>
+            </Stack>
 
-      {/* Main */}
-      <main className="container mx-auto min-h-0 w-full min-w-0 max-w-lg flex-1 space-y-3 px-3 py-4 sm:space-y-4 sm:px-4 sm:py-6">
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Button
+                variant="text"
+                color="inherit"
+                startIcon={<Group fontSize="small" />}
+                onClick={() => setDrawerOpen(true)}
+                sx={{
+                  bgcolor: mode === "light" ? "#f1f3f5" : "#1e1e1e",
+                  color: mode === "light" ? "#212529" : "#f8f9fa",
+                  textTransform: "none",
+                  fontWeight: 600,
+                  fontSize: "0.85rem",
+                  px: 2,
+                  py: 0.8,
+                  borderRadius: 2.5,
+                  "&:hover": {
+                    bgcolor: mode === "light" ? "#e9ecef" : "#2a2a2a",
+                  },
+                }}
+              >
+                Cadastros
+                <Chip
+                  label={persons.length}
+                  size="small"
+                  color="primary"
+                  sx={{ ml: 1, height: 20, fontSize: "0.75rem", fontWeight: "bold" }}
+                />
+              </Button>
+
+              <Tooltip title={mode === "dark" ? "Mudar para Modo Claro" : "Mudar para Modo Escuro"}>
+                <IconButton
+                  color="inherit"
+                  onClick={toggleColorMode}
+                  sx={{
+                    bgcolor: mode === "light" ? "#f1f3f5" : "#1e1e1e",
+                    color: mode === "light" ? "#212529" : "#f8f9fa",
+                    borderRadius: 2.5,
+                    p: 1.1,
+                    "&:hover": {
+                      bgcolor: mode === "light" ? "#e9ecef" : "#2a2a2a",
+                    },
+                  }}
+                >
+                  {mode === "dark" ? <Brightness7 fontSize="small" /> : <Brightness4 fontSize="small" />}
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          </Toolbar>
+        </Container>
+      </AppBar>
+
+      {/* Conteúdo Principal */}
+      <Container maxWidth="sm" sx={{ py: 4, flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
         {state === "camera" && (
           <>
             <CameraCapture
@@ -128,81 +261,119 @@ export default function Index() {
               faceResults={faceResults}
             />
 
-            {/* Results summary below camera */}
             {faceResults.length > 0 && (
-              <div className="space-y-3">
+              <Stack spacing={2} sx={{ mt: 1 }}>
                 {knownFaces.map((r, i) => (
-                  <div
+                  <Paper
                     key={i}
-                    className="flex min-w-0 items-center gap-3 rounded-lg border border-success/40 bg-success/5 p-3"
+                    elevation={0}
+                    sx={{
+                      p: 2,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 2,
+                      border: 1,
+                      borderColor: "divider",
+                      borderLeft: 5,
+                      borderLeftColor: "success.main",
+                      borderRadius: 2,
+                    }}
                   >
-                    <img
+                    <Avatar
                       src={r.person!.imageSrc}
                       alt={r.person!.name}
-                      className="h-12 w-12 shrink-0 rounded-md border border-border object-cover"
+                      sx={{ width: 56, height: 56, border: 1, borderColor: "divider" }}
                     />
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-heading text-foreground">{r.person!.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Compatibilidade: {distanceToSimilarityPercent(r.distance)}%
-                      </p>
-                      {formatPersonMarks(r.person!).map((markInfo, markIndex) => (
-                        <p key={markIndex} className="text-xs text-muted-foreground">
-                          Marca {markIndex + 1}: {markInfo}
-                        </p>
-                      ))}
-                      {r.person!.notes && (
-                        <p className="text-xs text-muted-foreground">Obs: {r.person!.notes}</p>
-                      )}
-                    </div>
-                    <span className="text-xs font-heading text-success uppercase">Identificado</span>
-                  </div>
+                    <Box sx={{ flex: 1 }}>
+                      <Stack direction="row" alignItems="center" spacing={1}>
+                        <Typography variant="subtitle1" fontWeight="bold">
+                          {r.person!.name}
+                        </Typography>
+                        <CheckCircle color="success" fontSize="small" />
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        Similaridade biométrica: {distanceToSimilarityPercent(r.distance)}%
+                      </Typography>
+                    </Box>
+                  </Paper>
                 ))}
 
                 {unknownFaces.map((_, i) => (
-                  <div
+                  <Paper
                     key={`unknown-${i}`}
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3"
+                    elevation={0}
+                    sx={{
+                      p: 2,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 2,
+                      border: 1,
+                      borderColor: "divider",
+                      borderLeft: 5,
+                      borderLeftColor: "error.main",
+                      borderRadius: 2,
+                    }}
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-heading text-foreground">Pessoa Desconhecida</p>
-                      <p className="text-xs text-muted-foreground">Sem correspondência no banco</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setSelectedUnknownIndex(i);
-                        setState("register");
-                      }}
-                      className="px-3 py-1.5 rounded-md bg-accent text-accent-foreground font-heading font-semibold uppercase tracking-wider text-xs hover:brightness-110 transition"
+                    <Box>
+                      <Stack direction="row" alignItems="center" spacing={1}>
+                        <Typography variant="subtitle1" fontWeight="bold" color="error.main">
+                          Rosto Não Reconhecido
+                        </Typography>
+                        <WarningAmber color="error" fontSize="small" />
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        Pessoa não cadastrada na base
+                      </Typography>
+                    </Box>
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      size="small"
+                      startIcon={<PersonAdd />}
+                      onClick={() => setState("register")}
+                      sx={{ borderRadius: 2 }}
                     >
                       Cadastrar
-                    </button>
-                  </div>
+                    </Button>
+                  </Paper>
                 ))}
 
-                <button
+                <Button
+                  variant="outlined"
+                  color="primary"
                   onClick={reset}
-                  className="w-full px-4 py-2 rounded-lg bg-secondary text-secondary-foreground font-heading font-semibold uppercase tracking-wider text-xs hover:brightness-110 transition"
+                  fullWidth
+                  sx={{ borderRadius: 2, py: 1 }}
                 >
-                  Nova Consulta
-                </button>
-              </div>
+                  Nova Leitura Facial
+                </Button>
+              </Stack>
             )}
           </>
         )}
 
         {state === "result" && (
-          <div className="text-center space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Nenhum rosto detectado na imagem.
-            </p>
-            <button
-              onClick={reset}
-              className="px-4 py-2 rounded-lg bg-secondary text-secondary-foreground font-heading font-semibold uppercase tracking-wider text-xs hover:brightness-110 transition"
-            >
-              Nova Consulta
-            </button>
-          </div>
+          <Paper
+            elevation={0}
+            sx={{
+              p: 4,
+              textAlign: "center",
+              border: 1,
+              borderColor: "divider",
+              borderRadius: 3,
+            }}
+          >
+            <Typography variant="h6" gutterBottom fontWeight="bold">
+              Nenhum rosto identificado
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              Posicione o rosto dentro da área demarcada da câmera com iluminação frontal adequada.
+            </Typography>
+            <Button variant="contained" color="primary" onClick={reset} sx={{ borderRadius: 2 }}>
+              Tentar Novamente
+            </Button>
+          </Paper>
         )}
 
         {state === "register" && capturedImage && (
@@ -212,14 +383,30 @@ export default function Index() {
             onCancel={() => setState("camera")}
           />
         )}
-      </main>
+      </Container>
 
-      {/* Footer */}
-      <footer className="border-t border-border py-2">
-        <p className="text-center text-[10px] text-muted-foreground uppercase tracking-widest">
-          Polícia Militar de Santa Catarina — Uso Restrito
-        </p>
-      </footer>
-    </div>
+      {/* Drawer de Base de Cadastros */}
+      <PersonDatabaseDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        persons={persons}
+        onRemovePerson={removePerson}
+      />
+
+      {/* Rodapé Clean */}
+      <Box
+        component="footer"
+        sx={{
+          py: 2.5,
+          textAlign: "center",
+          borderTop: 1,
+          borderColor: "divider",
+        }}
+      >
+        <Typography variant="caption" color="text.secondary">
+          Faculdade Municipal de Palhoça - Sistema de Reconhecimento Facial
+        </Typography>
+      </Box>
+    </Box>
   );
 }
