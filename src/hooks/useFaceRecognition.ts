@@ -15,27 +15,52 @@ interface LabeledPerson {
 const REMOTE_MODEL_BASE =
   "https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights";
 
-async function descriptorFromImage(imageSrc: string): Promise<Float32Array | null> {
+const DESCRIPTOR_CACHE_PREFIX = "fmp_face_desc_cache_";
+
+function getCachedDescriptor(key: string): Float32Array | null {
+  try {
+    const raw = localStorage.getItem(DESCRIPTOR_CACHE_PREFIX + key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return new Float32Array(parsed);
+      }
+    }
+  } catch {
+    // Se falhar o parse, recalcula sem mascarar fluxo crítico
+  }
+  return null;
+}
+
+function setCachedDescriptor(key: string, descriptor: Float32Array): void {
+  try {
+    localStorage.setItem(DESCRIPTOR_CACHE_PREFIX + key, JSON.stringify(Array.from(descriptor)));
+  } catch {
+    // LocalStorage cheio ou indisponível
+  }
+}
+
+async function descriptorFromImage(imageSrc: string, cacheKey?: string): Promise<Float32Array | null> {
+  if (cacheKey) {
+    const cached = getCachedDescriptor(cacheKey);
+    if (cached) {
+      return cached;
+    }
+  }
+
   const img = await faceapi.fetchImage(imageSrc);
   const detection = await faceapi
     .detectSingleFace(img)
     .withFaceLandmarks()
     .withFaceDescriptor();
-  return detection ? detection.descriptor : null;
-}
 
-async function addPersonDescriptors(person: Person, labeled: LabeledPerson[]): Promise<void> {
-  const photoSources = getPersonPhotoSources(person);
-  for (const photoSrc of photoSources) {
-    try {
-      const descriptor = await descriptorFromImage(photoSrc);
-      if (descriptor) {
-        labeled.push({ person, descriptor });
-      }
-    } catch (e) {
-      console.warn(`Não foi possível processar foto de ${person.name}:`, e);
+  if (detection) {
+    if (cacheKey) {
+      setCachedDescriptor(cacheKey, detection.descriptor);
     }
+    return detection.descriptor;
   }
+  return null;
 }
 
 async function loadFaceModels(modelBaseUri: string): Promise<void> {
@@ -67,7 +92,6 @@ export function useFaceRecognition() {
         await loadFaceModels(REMOTE_MODEL_BASE);
       }
       setModelsLoaded(true);
-      setLoading(false);
     };
 
     load().catch((e) => {
@@ -81,10 +105,32 @@ export function useFaceRecognition() {
     if (modelsLoaded) {
       setLoading(true);
       const labeled: LabeledPerson[] = [];
+
       try {
-        for (const person of persons) {
-          await addPersonDescriptors(person, labeled);
-        }
+        // Processa as pessoas em paralelo com concorrência otimizada
+        const tasks = persons.flatMap((person) => {
+          const photoSources = getPersonPhotoSources(person);
+          return photoSources.map(async (photoSrc, photoIndex) => {
+            const cacheKey = `${person.id}_${photoIndex}`;
+            try {
+              const descriptor = await descriptorFromImage(photoSrc, cacheKey);
+              if (descriptor) {
+                return { person, descriptor };
+              }
+            } catch (err) {
+              console.warn(`Erro ao extrair descritor de ${person.name}:`, err);
+            }
+            return null;
+          });
+        });
+
+        const results = await Promise.all(tasks);
+        results.forEach((item) => {
+          if (item) {
+            labeled.push(item);
+          }
+        });
+
         labeledRef.current = labeled;
       } finally {
         setDbReady(true);
@@ -185,7 +231,17 @@ export function useFaceRecognition() {
         return updated;
       });
 
-      await addPersonDescriptors(newPerson, labeledRef.current);
+      // Extrai e armazena os descritores do novo registro
+      const photoSources = getPersonPhotoSources(newPerson);
+      for (let i = 0; i < photoSources.length; i++) {
+        const photoSrc = photoSources[i];
+        const cacheKey = `${newPerson.id}_${i}`;
+        const desc = await descriptorFromImage(photoSrc, cacheKey);
+        if (desc) {
+          labeledRef.current.push({ person: newPerson, descriptor: desc });
+        }
+      }
+
       return newPerson;
     },
     []
@@ -197,11 +253,8 @@ export function useFaceRecognition() {
       saveStoredPersons(updated);
       return updated;
     });
-  }, []);
 
-  const importPersons = useCallback((importedList: Person[]) => {
-    setPersons(importedList);
-    saveStoredPersons(importedList);
+    labeledRef.current = labeledRef.current.filter((item) => item.person.id !== id);
   }, []);
 
   return {
@@ -214,6 +267,5 @@ export function useFaceRecognition() {
     matchAllFaces,
     addPerson,
     removePerson,
-    importPersons,
   };
 }
