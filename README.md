@@ -18,7 +18,7 @@ O objetivo deste projeto é fornecer uma plataforma moderna, acessível e intuit
 ## 🛠️ Tecnologias Utilizadas
 
 - **Framework & Bundler:** [React 18](https://react.dev/) + [Vite](https://vitejs.dev/) + [TypeScript](https://www.typescriptlang.org/)
-- **Inteligência Artificial & Visão Computacional:** [face-api.js](https://github.com/justadudewhohacks/face-api.js) (Redes neurais MobileNetV1, FaceLandmark68 e FaceRecognitionNet baseadas em TensorFlow.js)
+- **Inteligência Artificial & Visão Computacional:** [modern-face-api](https://github.com/SujalXplores/modern-face-api) (TensorFlow.js 4.22.0 com redes SSD MobileNetV1, TinyFaceDetector, FaceLandmark68 e FaceRecognitionNet)
 - **Interface & Componentes:** [Material UI (MUI v9)](https://mui.com/) + `@emotion/react` + `@emotion/styled` + `@mui/icons-material`
 - **Roteamento:** [React Router DOM v6](https://reactrouter.com/)
 

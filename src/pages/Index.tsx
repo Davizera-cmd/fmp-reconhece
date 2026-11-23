@@ -21,7 +21,7 @@ import {
   Brightness7,
   Group,
   CheckCircle,
-  WarningAmber,
+  PersonOff,
   PersonAdd,
 } from "@mui/icons-material";
 import CameraCapture, { FaceResult } from "@/components/CameraCapture";
@@ -45,9 +45,11 @@ export default function Index() {
     dbReady,
     persons,
     matchAllFaces,
+    detectLiveFace,
     addPerson,
+    updatePerson,
     removePerson,
-    importPersons,
+    importPersonsJSON,
   } = useFaceRecognition();
 
   const [state, setState] = useState<AppState>("camera");
@@ -138,7 +140,6 @@ export default function Index() {
 
   return (
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      {/* Header Moderno Clean */}
       <AppBar
         position="sticky"
         elevation={0}
@@ -250,15 +251,16 @@ export default function Index() {
         </Container>
       </AppBar>
 
-      {/* Conteúdo Principal */}
       <Container maxWidth="sm" sx={{ py: 4, flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
         {state === "camera" && (
           <>
             <CameraCapture
               onCapture={() => {}}
               onMultiCapture={handleMultiCapture}
+              onReset={reset}
               scanning={scanning}
               faceResults={faceResults}
+              onDetectFaceLive={detectLiveFace}
             />
 
             {faceResults.length > 0 && (
@@ -272,26 +274,25 @@ export default function Index() {
                       display: "flex",
                       alignItems: "center",
                       gap: 2,
-                      border: 1,
-                      borderColor: "divider",
-                      borderLeft: 5,
-                      borderLeftColor: "success.main",
-                      borderRadius: 2,
+                      border: 0,
+                      boxShadow: "0 4px 20px rgba(0, 0, 0, 0.05)",
+                      borderRadius: 2.5,
+                      bgcolor: "background.paper",
                     }}
                   >
                     <Avatar
                       src={r.person!.imageSrc}
                       alt={r.person!.name}
-                      sx={{ width: 56, height: 56, border: 1, borderColor: "divider" }}
+                      sx={{ width: 48, height: 48, boxShadow: 1 }}
                     />
                     <Box sx={{ flex: 1 }}>
                       <Stack direction="row" alignItems="center" spacing={1}>
-                        <Typography variant="subtitle1" fontWeight="bold">
+                        <Typography variant="subtitle2" fontWeight="bold">
                           {r.person!.name}
                         </Typography>
-                        <CheckCircle color="success" fontSize="small" />
+                        <CheckCircle color="success" sx={{ fontSize: 18 }} />
                       </Stack>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="caption" color="text.secondary">
                         Similaridade biométrica: {distanceToSimilarityPercent(r.distance)}%
                       </Typography>
                     </Box>
@@ -308,46 +309,38 @@ export default function Index() {
                       alignItems: "center",
                       justifyContent: "space-between",
                       gap: 2,
-                      border: 1,
-                      borderColor: "divider",
-                      borderLeft: 5,
-                      borderLeftColor: "error.main",
-                      borderRadius: 2,
+                      border: 0,
+                      boxShadow: "0 4px 20px rgba(0, 0, 0, 0.05)",
+                      borderRadius: 2.5,
+                      bgcolor: "background.paper",
                     }}
                   >
-                    <Box>
-                      <Stack direction="row" alignItems="center" spacing={1}>
-                        <Typography variant="subtitle1" fontWeight="bold" color="error.main">
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+                      <Avatar sx={{ bgcolor: "action.hover", color: "error.main", width: 44, height: 44 }}>
+                        <PersonOff fontSize="small" />
+                      </Avatar>
+                      <Box>
+                        <Typography variant="subtitle2" fontWeight="bold">
                           Rosto Não Reconhecido
                         </Typography>
-                        <WarningAmber color="error" fontSize="small" />
-                      </Stack>
-                      <Typography variant="body2" color="text.secondary">
-                        Pessoa não cadastrada na base
-                      </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Pessoa não cadastrada na base
+                        </Typography>
+                      </Box>
                     </Box>
                     <Button
                       variant="contained"
                       color="primary"
                       size="small"
+                      disableElevation
                       startIcon={<PersonAdd />}
                       onClick={() => setState("register")}
-                      sx={{ borderRadius: 2 }}
+                      sx={{ borderRadius: 2, px: 2, py: 0.8, fontWeight: 600 }}
                     >
                       Cadastrar
                     </Button>
                   </Paper>
                 ))}
-
-                <Button
-                  variant="outlined"
-                  color="primary"
-                  onClick={reset}
-                  fullWidth
-                  sx={{ borderRadius: 2, py: 1 }}
-                >
-                  Nova Leitura Facial
-                </Button>
               </Stack>
             )}
           </>
@@ -385,15 +378,15 @@ export default function Index() {
         )}
       </Container>
 
-      {/* Drawer de Base de Cadastros */}
       <PersonDatabaseDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         persons={persons}
         onRemovePerson={removePerson}
+        onUpdatePerson={updatePerson}
+        onImportJSON={importPersonsJSON}
       />
 
-      {/* Rodapé Clean */}
       <Box
         component="footer"
         sx={{

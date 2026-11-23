@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import * as faceapi from "face-api.js";
+import * as faceapi from "modern-face-api";
 import { Person, loadStoredPersons, saveStoredPersons, getPersonPhotoSources } from "@/data/persons";
 import {
   FACE_MATCH_DISTANCE_THRESHOLD,
@@ -27,7 +27,6 @@ function getCachedDescriptor(key: string): Float32Array | null {
       }
     }
   } catch {
-    // Se falhar o parse, recalcula sem mascarar fluxo crítico
   }
   return null;
 }
@@ -36,7 +35,6 @@ function setCachedDescriptor(key: string, descriptor: Float32Array): void {
   try {
     localStorage.setItem(DESCRIPTOR_CACHE_PREFIX + key, JSON.stringify(Array.from(descriptor)));
   } catch {
-    // LocalStorage cheio ou indisponível
   }
 }
 
@@ -66,6 +64,7 @@ async function descriptorFromImage(imageSrc: string, cacheKey?: string): Promise
 async function loadFaceModels(modelBaseUri: string): Promise<void> {
   await Promise.all([
     faceapi.nets.ssdMobilenetv1.loadFromUri(modelBaseUri),
+    faceapi.nets.tinyFaceDetector.loadFromUri(modelBaseUri),
     faceapi.nets.faceLandmark68Net.loadFromUri(modelBaseUri),
     faceapi.nets.faceRecognitionNet.loadFromUri(modelBaseUri),
   ]);
@@ -107,7 +106,6 @@ export function useFaceRecognition() {
       const labeled: LabeledPerson[] = [];
 
       try {
-        // Processa as pessoas em paralelo com concorrência otimizada
         const tasks = persons.flatMap((person) => {
           const photoSources = getPersonPhotoSources(person);
           return photoSources.map(async (photoSrc, photoIndex) => {
@@ -231,7 +229,6 @@ export function useFaceRecognition() {
         return updated;
       });
 
-      // Extrai e armazena os descritores do novo registro
       const photoSources = getPersonPhotoSources(newPerson);
       for (let i = 0; i < photoSources.length; i++) {
         const photoSrc = photoSources[i];
@@ -247,6 +244,52 @@ export function useFaceRecognition() {
     []
   );
 
+  const updatePerson = useCallback(
+    async (id: string, newName: string, newImageSrc?: string, newAdditionalPhotos?: string[]) => {
+      let updatedTarget: Person | null = null;
+
+      setPersons((prev) => {
+        const updated = prev.map((p) => {
+          if (p.id === id) {
+            updatedTarget = {
+              ...p,
+              name: newName.trim(),
+              ...(newImageSrc ? { imageSrc: newImageSrc } : {}),
+              ...(newAdditionalPhotos ? { additionalPhotos: newAdditionalPhotos } : {}),
+            };
+            return updatedTarget;
+          }
+          return p;
+        });
+        saveStoredPersons(updated);
+        return updated;
+      });
+
+      if (updatedTarget) {
+        if (newImageSrc || newAdditionalPhotos) {
+          labeledRef.current = labeledRef.current.filter((item) => item.person.id !== id);
+          const photoSources = getPersonPhotoSources(updatedTarget);
+          for (let i = 0; i < photoSources.length; i++) {
+            const photoSrc = photoSources[i];
+            const cacheKey = `${id}_${i}_${Date.now()}`;
+            const desc = await descriptorFromImage(photoSrc, cacheKey);
+            if (desc) {
+              labeledRef.current.push({ person: updatedTarget, descriptor: desc });
+            }
+          }
+        } else {
+          labeledRef.current = labeledRef.current.map((item) => {
+            if (item.person.id === id) {
+              return { ...item, person: { ...item.person, name: newName.trim() } };
+            }
+            return item;
+          });
+        }
+      }
+    },
+    []
+  );
+
   const removePerson = useCallback((id: string) => {
     setPersons((prev) => {
       const updated = prev.filter((p) => p.id !== id);
@@ -257,6 +300,34 @@ export function useFaceRecognition() {
     labeledRef.current = labeledRef.current.filter((item) => item.person.id !== id);
   }, []);
 
+  const importPersonsJSON = useCallback(async (jsonString: string) => {
+    const parsed = JSON.parse(jsonString);
+    if (!Array.isArray(parsed)) {
+      throw new Error("Formato inválido. O arquivo JSON deve conter uma lista de cadastros.");
+    }
+
+    const validated: Person[] = parsed.filter(
+      (item) => item && typeof item.id === "string" && typeof item.name === "string" && typeof item.imageSrc === "string"
+    );
+
+    if (validated.length === 0) {
+      throw new Error("Nenhum cadastro válido encontrado no arquivo JSON.");
+    }
+
+    setPersons((prev) => {
+      const existingNames = new Set(prev.map((p) => p.name.trim().toLowerCase()));
+      const existingIds = new Set(prev.map((p) => p.id));
+      
+      const newItems = validated.filter(
+        (p) => !existingIds.has(p.id) && !existingNames.has(p.name.trim().toLowerCase())
+      );
+      
+      const combined = [...prev, ...newItems];
+      saveStoredPersons(combined);
+      return combined;
+    });
+  }, []);
+
   return {
     modelsLoaded,
     loading,
@@ -265,7 +336,22 @@ export function useFaceRecognition() {
     persons,
     matchFace,
     matchAllFaces,
+    detectLiveFace: async (input: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement) => {
+      if (!modelsLoaded) return null;
+      try {
+        const detection = await faceapi.detectSingleFace(
+          input,
+          new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.35 })
+        );
+        return detection ? detection.box : null;
+      } catch (e) {
+        console.warn("Erro no detectLiveFace:", e);
+        return null;
+      }
+    },
     addPerson,
+    updatePerson,
     removePerson,
+    importPersonsJSON,
   };
 }
