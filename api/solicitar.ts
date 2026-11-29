@@ -1,4 +1,4 @@
-import { getAdminFirestore } from "./_firebaseAdmin";
+import { getAdminFirestore } from "./_firebaseAdmin.js";
 
 const MAX_PHOTO_BASE64_LENGTH = 200_000;
 

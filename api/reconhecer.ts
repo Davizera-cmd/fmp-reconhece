@@ -1,4 +1,4 @@
-import { getAdminFirestore } from "./_firebaseAdmin";
+import { getAdminFirestore } from "./_firebaseAdmin.js";
 
 const FACE_MATCH_DISTANCE_THRESHOLD = 0.50;
 const SIMILARITY_DISPLAY_REFERENCE = 0.65;
