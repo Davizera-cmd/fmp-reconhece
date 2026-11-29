@@ -34,8 +34,10 @@ import {
   FileDownload,
   FileUpload,
   AddPhotoAlternate,
+  Check,
 } from "@mui/icons-material";
 import { Person } from "@/data/persons";
+import { useFirestoreFaces } from "@/hooks/useFirestoreFaces";
 
 function formatDateBR(dateString?: string): string {
   if (!dateString) return "Recente";
@@ -66,6 +68,7 @@ export default function PersonDatabaseDrawer({
   onImportJSON,
 }: PersonDatabaseDrawerProps) {
   const [searchTerm, setSearchTerm] = useState("");
+  const { pendingFaces, approveFace, deleteFace } = useFirestoreFaces(open);
   const [editingPerson, setEditingPerson] = useState<Person | null>(null);
   const [editName, setEditName] = useState("");
   const [editImageSrc, setEditImageSrc] = useState<string | null>(null);
@@ -245,6 +248,38 @@ export default function PersonDatabaseDrawer({
               <Close fontSize="small" />
             </IconButton>
           </Stack>
+
+          {pendingFaces.length > 0 && (
+            <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: "action.hover" }}>
+              <Typography variant="caption" fontWeight={700} color="warning.main" sx={{ display: "block", mb: 1 }}>
+                SOLICITAÇÕES PENDENTES ({pendingFaces.length})
+              </Typography>
+              <Stack spacing={1}>
+                {pendingFaces.map((face) => (
+                  <Stack key={face.id} direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                    <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
+                      <Avatar src={face.photoDataUrl} alt={face.name} sx={{ width: 34, height: 34 }} />
+                      <Typography variant="body2" fontWeight={600} noWrap>
+                        {face.name}
+                      </Typography>
+                    </Stack>
+                    <Stack direction="row" spacing={0.5}>
+                      <Tooltip title="Aprovar cadastro">
+                        <IconButton size="small" color="success" onClick={() => approveFace(face.id)}>
+                          <Check fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Rejeitar solicitação">
+                        <IconButton size="small" color="error" onClick={() => deleteFace(face.id)}>
+                          <Close fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                  </Stack>
+                ))}
+              </Stack>
+            </Box>
+          )}
 
           <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
             <Tooltip title="Exportar Backup da Base em JSON">
