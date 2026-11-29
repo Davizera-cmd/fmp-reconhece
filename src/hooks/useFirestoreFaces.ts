@@ -1,36 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
-import { collection, deleteDoc, doc, getDocs, orderBy, query, updateDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-
-export interface FirestoreFace {
-  id: string;
-  name: string;
-  photoDataUrl: string;
-  status: "pendente" | "aprovado";
-  createdAt?: string;
-}
+import { useState, useEffect, useCallback } from "react";
+import {
+  FirestoreFaceRecord,
+  fetchAllFaces,
+  approveFaceRecord,
+  deleteFaceRecord,
+  updateFaceRecordData,
+  createApprovedFaceRecord,
+} from "@/services/faceRepository";
 
 export function useFirestoreFaces(enabled: boolean) {
-  const [faces, setFaces] = useState<FirestoreFace[]>([]);
+  const [faces, setFaces] = useState<FirestoreFaceRecord[]>([]);
   const [loadingFaces, setLoadingFaces] = useState(false);
+  const [errorFaces, setErrorFaces] = useState<string | null>(null);
 
   const refreshFaces = useCallback(async () => {
     if (!enabled) return;
     setLoadingFaces(true);
+    setErrorFaces(null);
     try {
-      const q = query(collection(db, "faces"), orderBy("createdAt", "desc"));
-      const snapshot = await getDocs(q);
-      const list: FirestoreFace[] = snapshot.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          name: String(data.name ?? ""),
-          photoDataUrl: String(data.photoDataUrl ?? ""),
-          status: data.status === "aprovado" ? "aprovado" : "pendente",
-          createdAt: typeof data.createdAt === "string" ? data.createdAt : undefined,
-        };
-      });
+      const list = await fetchAllFaces();
       setFaces(list);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Falha ao carregar registros do Firestore.";
+      setErrorFaces(msg);
     } finally {
       setLoadingFaces(false);
     }
@@ -41,21 +33,61 @@ export function useFirestoreFaces(enabled: boolean) {
   }, [refreshFaces]);
 
   const approveFace = async (id: string) => {
-    await updateDoc(doc(db, "faces", id), { status: "aprovado" });
+    await approveFaceRecord(id);
     setFaces((prev) => prev.map((f) => (f.id === id ? { ...f, status: "aprovado" } : f)));
   };
 
   const deleteFace = async (id: string) => {
-    await deleteDoc(doc(db, "faces", id));
+    await deleteFaceRecord(id);
     setFaces((prev) => prev.filter((f) => f.id !== id));
   };
 
+  const updateFace = async (
+    id: string,
+    payload: {
+      name: string;
+      photoDataUrl: string;
+      extraPhotos: string[];
+      descriptors: Array<{ values: number[] }>;
+    }
+  ) => {
+    await updateFaceRecordData(id, payload);
+    setFaces((prev) =>
+      prev.map((f) =>
+        f.id === id
+          ? {
+              ...f,
+              name: payload.name,
+              photoDataUrl: payload.photoDataUrl,
+              extraPhotos: payload.extraPhotos,
+              descriptors: payload.descriptors,
+            }
+          : f
+      )
+    );
+  };
+
+  const createFace = async (payload: {
+    name: string;
+    photoDataUrl: string;
+    extraPhotos: string[];
+    descriptors: Array<{ values: number[] }>;
+  }) => {
+    const newId = await createApprovedFaceRecord(payload);
+    await refreshFaces();
+    return newId;
+  };
+
   return {
+    faces,
     pendingFaces: faces.filter((f) => f.status === "pendente"),
     approvedFaces: faces.filter((f) => f.status === "aprovado"),
     loadingFaces,
+    errorFaces,
     refreshFaces,
     approveFace,
     deleteFace,
+    updateFace,
+    createFace,
   };
 }

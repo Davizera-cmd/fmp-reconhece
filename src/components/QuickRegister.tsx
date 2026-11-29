@@ -294,7 +294,7 @@ export default function QuickRegister({
             }
             label={
               <Typography variant="caption" color="text.secondary">
-                Autorizo o armazenamento da minha imagem e vetor facial para fins de demonstração acadêmica (LGPD).
+                Autorizo o armazenamento da minha imagem e vetor facial para fins de demonstração acadêmica.
               </Typography>
             }
           />

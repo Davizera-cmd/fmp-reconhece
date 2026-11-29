@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useEffect } from "react";
+import { useState, useRef, useMemo } from "react";
 import {
   Drawer,
   Box,
@@ -22,6 +22,13 @@ import {
   Tooltip,
   Alert,
   Paper,
+  Tabs,
+  Tab,
+  Card,
+  CardContent,
+  Select,
+  MenuItem,
+  FormControl,
 } from "@mui/material";
 import {
   Delete,
@@ -35,17 +42,30 @@ import {
   FileUpload,
   AddPhotoAlternate,
   Check,
+  ZoomIn,
+  CheckCircle,
+  WarningAmber,
+  Sort,
 } from "@mui/icons-material";
-import { Person } from "@/data/persons";
-import { useFirestoreFaces } from "@/hooks/useFirestoreFaces";
+import { FirestoreFaceRecord } from "@/services/faceRepository";
+import { PhotoInspectorDialog } from "@/components/admin/PhotoInspectorDialog";
+import { ConfirmDeleteDialog } from "@/components/admin/ConfirmDeleteDialog";
+import { compressImageToDataUrl } from "@/lib/imageCompression";
 
 function formatDateBR(dateString?: string): string {
   if (!dateString) return "Recente";
-  if (dateString.includes("-")) {
-    const [year, month, day] = dateString.split("-");
-    if (year && month && day) {
-      return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+  try {
+    const d = new Date(dateString);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
     }
+  } catch {
   }
   return dateString;
 }
@@ -53,195 +73,229 @@ function formatDateBR(dateString?: string): string {
 interface PersonDatabaseDrawerProps {
   open: boolean;
   onClose: () => void;
-  persons: Person[];
-  onRemovePerson: (id: string) => void;
-  onUpdatePerson: (id: string, newName: string, newImageSrc?: string, newAdditionalPhotos?: string[]) => Promise<void>;
-  onImportJSON: (jsonString: string) => Promise<void>;
+  faces: FirestoreFaceRecord[];
+  pendingFaces: FirestoreFaceRecord[];
+  approvedFaces: FirestoreFaceRecord[];
+  onApproveFace: (id: string) => Promise<void>;
+  onDeleteFace: (id: string) => Promise<void>;
+  onUpdateFace: (
+    id: string,
+    payload: {
+      name: string;
+      photoDataUrl: string;
+      extraPhotos: string[];
+      descriptors: Array<{ values: number[] }>;
+    }
+  ) => Promise<void>;
+  onExtractDescriptor: (imageSrc: string) => Promise<number[] | null>;
 }
 
 export default function PersonDatabaseDrawer({
   open,
   onClose,
-  persons,
-  onRemovePerson,
-  onUpdatePerson,
-  onImportJSON,
+  faces,
+  pendingFaces,
+  approvedFaces,
+  onApproveFace,
+  onDeleteFace,
+  onUpdateFace,
+  onExtractDescriptor,
 }: PersonDatabaseDrawerProps) {
+  const [tabIndex, setTabIndex] = useState<number>(0);
   const [searchTerm, setSearchTerm] = useState("");
-  const { pendingFaces, approveFace, deleteFace } = useFirestoreFaces(open);
-  const [editingPerson, setEditingPerson] = useState<Person | null>(null);
+  const [sortBy, setSortBy] = useState<"recent" | "name">("recent");
+
+  const [inspectorData, setInspectorData] = useState<{
+    open: boolean;
+    name: string;
+    photoUrl: string;
+    extraPhotos: string[];
+    status?: "pendente" | "aprovado";
+  }>({ open: false, name: "", photoUrl: "", extraPhotos: [] });
+
+  const [confirmDelete, setConfirmDelete] = useState<{
+    open: boolean;
+    id: string;
+    name: string;
+    isRejection: boolean;
+  }>({ open: false, id: "", name: "", isRejection: false });
+
+  const [editingFace, setEditingFace] = useState<FirestoreFaceRecord | null>(null);
   const [editName, setEditName] = useState("");
-  const [editImageSrc, setEditImageSrc] = useState<string | null>(null);
-  const [editAdditionalPhotos, setEditAdditionalPhotos] = useState<string[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
-  const [importStatus, setImportStatus] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
+  const [editImage, setEditImage] = useState("");
+  const [editExtraPhotos, setEditExtraPhotos] = useState<string[]>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const [editCameraOpen, setEditCameraOpen] = useState(false);
+  const [editCameraTarget, setEditCameraTarget] = useState<"main" | "extra">("extra");
   const editVideoRef = useRef<HTMLVideoElement>(null);
-  const editStreamRef = useRef<MediaStream | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const multiFileInputRef = useRef<HTMLInputElement>(null);
-  const jsonInputRef = useRef<HTMLInputElement>(null);
+  const extraPhotosInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (editCameraOpen) {
-      navigator.mediaDevices
-        ?.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } })
-        .then((stream) => {
-          editStreamRef.current = stream;
-          if (editVideoRef.current) {
-            editVideoRef.current.srcObject = stream;
-          }
-        })
-        .catch(() => {
-          setEditCameraOpen(false);
-        });
+  const currentList = tabIndex === 0 ? pendingFaces : approvedFaces;
+
+  const filteredAndSorted = useMemo(() => {
+    let result = currentList.filter((f) =>
+      f.name.toLowerCase().includes(searchTerm.toLowerCase().trim())
+    );
+
+    if (sortBy === "name") {
+      result = [...result].sort((a, b) => a.name.localeCompare(b.name));
     } else {
-      if (editStreamRef.current) {
-        editStreamRef.current.getTracks().forEach((t) => t.stop());
-        editStreamRef.current = null;
-      }
+      result = [...result].sort((a, b) => {
+        const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tB - tA;
+      });
     }
-    return () => {
-      if (editStreamRef.current) {
-        editStreamRef.current.getTracks().forEach((t) => t.stop());
-      }
-    };
-  }, [editCameraOpen]);
 
-  const capturePhotoForEdit = () => {
-    if (editVideoRef.current) {
-      const video = editVideoRef.current;
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 640;
-      canvas.height = video.videoHeight || 480;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.translate(canvas.width, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-        setEditAdditionalPhotos((prev) => [...prev, dataUrl]);
-        setEditCameraOpen(false);
+    return result;
+  }, [currentList, searchTerm, sortBy]);
+
+  const handleOpenInspector = (face: FirestoreFaceRecord) => {
+    setInspectorData({
+      open: true,
+      name: face.name,
+      photoUrl: face.photoDataUrl,
+      extraPhotos: face.extraPhotos || [],
+      status: face.status,
+    });
+  };
+
+  const handleStartEdit = (face: FirestoreFaceRecord) => {
+    setEditingFace(face);
+    setEditName(face.name);
+    setEditImage(face.photoDataUrl);
+    setEditExtraPhotos([...(face.extraPhotos || [])]);
+    setEditError(null);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingFace) return;
+    if (!editName.trim()) {
+      setEditError("O nome não pode ficar em branco.");
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+
+    try {
+      const descriptors: Array<{ values: number[] }> = [];
+
+      const mainDesc = await onExtractDescriptor(editImage);
+      if (!mainDesc) {
+        throw new Error("Não foi possível detectar um rosto nítido na foto principal.");
       }
+      descriptors.push({ values: mainDesc });
+
+      for (let i = 0; i < editExtraPhotos.length; i++) {
+        const extraDesc = await onExtractDescriptor(editExtraPhotos[i]);
+        if (extraDesc) {
+          descriptors.push({ values: extraDesc });
+        }
+      }
+
+      await onUpdateFace(editingFace.id, {
+        name: editName.trim(),
+        photoDataUrl: editImage,
+        extraPhotos: editExtraPhotos,
+        descriptors,
+      });
+
+      setEditingFace(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao atualizar dados.";
+      setEditError(msg);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
-  const filteredPersons = useMemo(() => {
-    if (!searchTerm.trim()) return persons;
-    const term = searchTerm.toLowerCase().trim();
-    return persons.filter((p) => p.name.toLowerCase().includes(term));
-  }, [persons, searchTerm]);
-
-  const handleOpenEdit = (person: Person) => {
-    setEditingPerson(person);
-    setEditName(person.name);
-    setEditImageSrc(null);
-    setEditAdditionalPhotos(person.additionalPhotos || []);
+  const startEditCamera = async (target: "main" | "extra") => {
+    setEditCameraTarget(target);
+    setEditCameraOpen(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+      });
+      if (editVideoRef.current) {
+        editVideoRef.current.srcObject = stream;
+        await editVideoRef.current.play();
+      }
+    } catch {
+      setEditError("Não foi possível acessar a webcam.");
+      setEditCameraOpen(false);
+    }
   };
 
-  const handleCloseEdit = () => {
-    setEditingPerson(null);
-    setEditName("");
-    setEditImageSrc(null);
-    setEditAdditionalPhotos([]);
-    setIsSaving(false);
+  const captureEditPhoto = async () => {
+    if (!editVideoRef.current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = editVideoRef.current.videoWidth || 640;
+    canvas.height = editVideoRef.current.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(editVideoRef.current, 0, 0);
+    const rawDataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    const compressed = await compressImageToDataUrl(rawDataUrl);
+
+    if (editCameraTarget === "main") {
+      setEditImage(compressed);
+    } else {
+      setEditExtraPhotos((prev) => [...prev, compressed]);
+    }
+    closeEditCamera();
+  };
+
+  const closeEditCamera = () => {
+    if (editVideoRef.current?.srcObject) {
+      const stream = editVideoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach((track) => track.stop());
+    }
     setEditCameraOpen(false);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMainPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = (ev) => {
-        if (typeof ev.target?.result === "string") {
-          setEditImageSrc(ev.target.result);
+      reader.onload = async () => {
+        if (typeof reader.result === "string") {
+          const comp = await compressImageToDataUrl(reader.result);
+          setEditImage(comp);
         }
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const handleMultiFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExtraPhotosUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    e.target.value = "";
-    if (files && files.length > 0) {
-      Array.from(files).forEach((file) => {
+    if (files) {
+      for (let i = 0; i < files.length; i++) {
         const reader = new FileReader();
-        reader.onload = (ev) => {
-          if (typeof ev.target?.result === "string") {
-            setEditAdditionalPhotos((prev) => [...prev, ev.target!.result as string]);
+        reader.onload = async () => {
+          if (typeof reader.result === "string") {
+            const comp = await compressImageToDataUrl(reader.result);
+            setEditExtraPhotos((prev) => [...prev, comp]);
           }
         };
-        reader.readAsDataURL(file);
-      });
-    }
-  };
-
-  const handleRemoveAdditionalPhoto = (idx: number) => {
-    setEditAdditionalPhotos((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleSaveEdit = async () => {
-    if (!editingPerson || !editName.trim()) return;
-    setIsSaving(true);
-    try {
-      await onUpdatePerson(
-        editingPerson.id,
-        editName.trim(),
-        editImageSrc || undefined,
-        editAdditionalPhotos
-      );
-      handleCloseEdit();
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleExportJSON = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(persons, null, 2));
-    const downloadAnchor = document.createElement("a");
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `fmp_reconhece_base_${new Date().toISOString().split("T")[0]}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
-  };
-
-  const handleJSONFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    setImportError(null);
-    setImportStatus(null);
-
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = async (ev) => {
-        try {
-          const content = ev.target?.result as string;
-          await onImportJSON(content);
-          setImportStatus("Base importada com sucesso!");
-          setTimeout(() => setImportStatus(null), 3000);
-        } catch (err) {
-          setImportError(err instanceof Error ? err.message : "Erro ao importar arquivo JSON.");
-          setTimeout(() => setImportError(null), 4000);
-        }
-      };
-      reader.readAsText(file);
+        reader.readAsDataURL(files[i]);
+      }
     }
   };
 
   return (
     <>
       <Drawer anchor="right" open={open} onClose={onClose}>
-        <Box sx={{ width: { xs: 320, sm: 400 }, p: 3, display: "flex", flexDirection: "column", height: "100%" }}>
+        <Box sx={{ width: { xs: "100vw", sm: 540 }, p: 3, display: "flex", flexDirection: "column", height: "100%" }}>
           <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
             <Stack direction="row" alignItems="center" spacing={1.5}>
               <Group color="primary" />
-              <Typography variant="subtitle1" fontWeight="bold">
-                Cadastros ({persons.length})
+              <Typography variant="h6" fontWeight="bold">
+                Painel Administrativo
               </Typography>
             </Stack>
             <IconButton onClick={onClose} size="small">
@@ -249,455 +303,372 @@ export default function PersonDatabaseDrawer({
             </IconButton>
           </Stack>
 
-          {pendingFaces.length > 0 && (
-            <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: "action.hover" }}>
-              <Typography variant="caption" fontWeight={700} color="warning.main" sx={{ display: "block", mb: 1 }}>
-                SOLICITAÇÕES PENDENTES ({pendingFaces.length})
-              </Typography>
-              <Stack spacing={1}>
-                {pendingFaces.map((face) => (
-                  <Stack key={face.id} direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
-                      <Avatar src={face.photoDataUrl} alt={face.name} sx={{ width: 34, height: 34 }} />
-                      <Typography variant="body2" fontWeight={600} noWrap>
-                        {face.name}
-                      </Typography>
-                    </Stack>
-                    <Stack direction="row" spacing={0.5}>
-                      <Tooltip title="Aprovar cadastro">
-                        <IconButton size="small" color="success" onClick={() => approveFace(face.id)}>
-                          <Check fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Rejeitar solicitação">
-                        <IconButton size="small" color="error" onClick={() => deleteFace(face.id)}>
-                          <Close fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </Stack>
-                ))}
-              </Stack>
-            </Box>
-          )}
-
-          <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
-            <Tooltip title="Exportar Backup da Base em JSON">
-              <Button
-                variant="outlined"
-                size="small"
-                fullWidth
-                startIcon={<FileDownload />}
-                onClick={handleExportJSON}
-                disabled={persons.length === 0}
-                sx={{
-                  borderRadius: 2,
-                  textTransform: "none",
-                  fontWeight: 600,
-                  fontSize: "0.8rem",
-                  py: 0.6,
-                }}
-              >
-                Exportar JSON
-              </Button>
-            </Tooltip>
-
-            <Tooltip title="Importar Cadastros a partir de arquivo JSON">
-              <Button
-                variant="outlined"
-                size="small"
-                fullWidth
-                startIcon={<FileUpload />}
-                onClick={() => jsonInputRef.current?.click()}
-                sx={{
-                  borderRadius: 2,
-                  textTransform: "none",
-                  fontWeight: 600,
-                  fontSize: "0.8rem",
-                  py: 0.6,
-                }}
-              >
-                Importar JSON
-              </Button>
-            </Tooltip>
-
-            <input
-              ref={jsonInputRef}
-              type="file"
-              hidden
-              accept=".json,application/json"
-              onChange={handleJSONFileSelected}
+          <Tabs
+            value={tabIndex}
+            onChange={(_, val) => setTabIndex(val)}
+            sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}
+          >
+            <Tab
+              label={
+                <Badge badgeContent={pendingFaces.length} color="warning" sx={{ "& .MuiBadge-badge": { right: -12, top: 10 } }}>
+                  Solicitações Pendentes
+                </Badge>
+              }
+              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.9rem" }}
             />
+            <Tab
+              label={`Aprovados (${approvedFaces.length})`}
+              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.9rem" }}
+            />
+          </Tabs>
+
+          <Stack direction="row" spacing={1.5} sx={{ mb: 2 }}>
+            <TextField
+              placeholder="Pesquisar por nome..."
+              size="small"
+              fullWidth
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search fontSize="small" sx={{ color: "text.secondary" }} />
+                  </InputAdornment>
+                ),
+                endAdornment: searchTerm ? (
+                  <InputAdornment position="end">
+                    <IconButton size="small" onClick={() => setSearchTerm("")}>
+                      <Clear fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ) : null,
+              }}
+              sx={{
+                "& .MuiOutlinedInput-root": {
+                  borderRadius: 2.5,
+                  bgcolor: "action.hover",
+                  "& fieldset": { border: "none" },
+                  "&:hover fieldset": { border: "none" },
+                  "&.Mui-focused fieldset": { border: "none" },
+                },
+              }}
+            />
+            <FormControl size="small" sx={{ minWidth: 140 }}>
+              <Select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                displayEmpty
+                sx={{
+                  borderRadius: 2.5,
+                  bgcolor: "action.hover",
+                  "& fieldset": { border: "none" },
+                  fontWeight: 600,
+                  fontSize: "0.82rem",
+                }}
+              >
+                <MenuItem value="recent">Mais Recentes</MenuItem>
+                <MenuItem value="name">Nome (A-Z)</MenuItem>
+              </Select>
+            </FormControl>
           </Stack>
 
-          {importStatus && (
-            <Alert severity="success" sx={{ mb: 2, py: 0.2, fontSize: "0.8rem" }}>
-              {importStatus}
-            </Alert>
-          )}
-
-          {importError && (
-            <Alert severity="error" sx={{ mb: 2, py: 0.2, fontSize: "0.8rem" }}>
-              {importError}
-            </Alert>
-          )}
-
-          <TextField
-            placeholder="Pesquisar por nome..."
-            size="small"
-            fullWidth
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search fontSize="small" sx={{ color: "text.secondary" }} />
-                </InputAdornment>
-              ),
-              endAdornment: searchTerm ? (
-                <InputAdornment position="end">
-                  <IconButton size="small" onClick={() => setSearchTerm("")}>
-                    <Clear fontSize="small" />
-                  </IconButton>
-                </InputAdornment>
-              ) : null,
-            }}
-            sx={{
-              mb: 2,
-              "& .MuiOutlinedInput-root": {
-                borderRadius: 2.5,
-                bgcolor: "action.hover",
-                "& fieldset": { border: "none" },
-                "&:hover fieldset": { border: "none" },
-                "&.Mui-focused fieldset": { border: "none" },
-              },
-            }}
-          />
-
-          <Divider sx={{ mb: 1.5 }} />
-
-          <Box sx={{ flex: 1, overflowY: "auto" }}>
-            {filteredPersons.length === 0 ? (
-              <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 4 }}>
-                {searchTerm ? "Nenhum cadastro encontrado para a busca." : "Nenhum rosto cadastrado no sistema."}
-              </Typography>
+          <Box sx={{ flex: 1, overflowY: "auto", pr: 0.5 }}>
+            {filteredAndSorted.length === 0 ? (
+              <Box sx={{ textAlign: "center", py: 8 }}>
+                <Typography variant="body2" color="text.secondary">
+                  {searchTerm
+                    ? "Nenhum registro encontrado para essa busca."
+                    : tabIndex === 0
+                    ? "Nenhuma solicitação pendente no momento."
+                    : "Nenhum cadastro ativo no Firestore."}
+                </Typography>
+              </Box>
             ) : (
-              <List disablePadding>
-                {filteredPersons.map((person) => (
-                  <ListItem
-                    key={person.id}
-                    secondaryAction={
-                      <Stack direction="row" spacing={0.5}>
-                        <IconButton
-                          edge="end"
-                          aria-label="editar"
-                          size="small"
-                          color="default"
-                          onClick={() => handleOpenEdit(person)}
-                          sx={{ opacity: 0.7, "&:hover": { opacity: 1, color: "primary.main" } }}
-                        >
-                          <Edit fontSize="small" />
-                        </IconButton>
-                        <IconButton
-                          edge="end"
-                          aria-label="remover"
-                          size="small"
-                          color="default"
-                          onClick={() => onRemovePerson(person.id)}
-                          sx={{ opacity: 0.7, "&:hover": { opacity: 1, color: "error.main" } }}
-                        >
-                          <Delete fontSize="small" />
-                        </IconButton>
-                      </Stack>
-                    }
-                    sx={{ borderBottom: 1, borderColor: "divider", py: 1.5 }}
+              <Stack spacing={1.5}>
+                {filteredAndSorted.map((face) => (
+                  <Card
+                    key={face.id}
+                    elevation={0}
+                    sx={{
+                      borderRadius: 3,
+                      border: 1,
+                      borderColor: "divider",
+                      transition: "box-shadow 0.2s ease",
+                      "&:hover": { boxShadow: "0 4px 16px rgba(0,0,0,0.06)" },
+                    }}
                   >
-                    <ListItemAvatar>
-                      <Avatar src={person.imageSrc} alt={person.name} sx={{ width: 44, height: 44 }} />
-                    </ListItemAvatar>
-                    <ListItemText
-                      primary={
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <Typography variant="body2" fontWeight="bold">{person.name}</Typography>
-                          {person.additionalPhotos && person.additionalPhotos.length > 0 && (
-                            <Typography variant="caption" sx={{ bgcolor: "action.hover", px: 0.8, py: 0.2, borderRadius: 1, fontSize: "0.7rem", fontWeight: 600 }}>
-                              +{person.additionalPhotos.length} fotos
+                    <CardContent sx={{ p: 2, "&:last-child": { pb: 2 } }}>
+                      <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between">
+                        <Stack
+                          direction="row"
+                          spacing={1.8}
+                          alignItems="center"
+                          sx={{ cursor: "pointer", flex: 1, minWidth: 0 }}
+                          onClick={() => handleOpenInspector(face)}
+                        >
+                          <Badge
+                            overlap="circular"
+                            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                            badgeContent={
+                              <Tooltip title="Clique para ampliar">
+                                <ZoomIn sx={{ fontSize: 16, bgcolor: "primary.main", color: "white", borderRadius: "50%", p: 0.2 }} />
+                              </Tooltip>
+                            }
+                          >
+                            <Avatar
+                              src={face.photoDataUrl}
+                              alt={face.name}
+                              sx={{ width: 56, height: 56, borderRadius: 2 }}
+                            />
+                          </Badge>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="subtitle2" fontWeight={700} noWrap>
+                              {face.name}
                             </Typography>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {formatDateBR(face.createdAt)}
+                            </Typography>
+                            {face.extraPhotos && face.extraPhotos.length > 0 && (
+                              <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600 }}>
+                                +{face.extraPhotos.length} foto(s) de reforço
+                              </Typography>
+                            )}
+                          </Box>
+                        </Stack>
+
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          {face.status === "pendente" ? (
+                            <>
+                              <Button
+                                size="small"
+                                variant="contained"
+                                color="success"
+                                startIcon={<Check />}
+                                onClick={() => onApproveFace(face.id)}
+                                sx={{ textTransform: "none", fontWeight: 600, borderRadius: 2 }}
+                              >
+                                Aprovar
+                              </Button>
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="error"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    open: true,
+                                    id: face.id,
+                                    name: face.name,
+                                    isRejection: true,
+                                  })
+                                }
+                                sx={{ textTransform: "none", fontWeight: 600, borderRadius: 2 }}
+                              >
+                                Rejeitar
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <IconButton
+                                size="small"
+                                onClick={() => handleStartEdit(face)}
+                                sx={{ opacity: 0.8, "&:hover": { opacity: 1, color: "primary.main" } }}
+                              >
+                                <Edit fontSize="small" />
+                              </IconButton>
+                              <IconButton
+                                size="small"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    open: true,
+                                    id: face.id,
+                                    name: face.name,
+                                    isRejection: false,
+                                  })
+                                }
+                                sx={{ opacity: 0.8, "&:hover": { opacity: 1, color: "error.main" } }}
+                              >
+                                <Delete fontSize="small" />
+                              </IconButton>
+                            </>
                           )}
                         </Stack>
-                      }
-                      secondary={<Typography variant="caption" color="text.secondary">{formatDateBR(person.registeredAt)}</Typography>}
-                    />
-                  </ListItem>
+                      </Stack>
+                    </CardContent>
+                  </Card>
                 ))}
-              </List>
+              </Stack>
             )}
           </Box>
         </Box>
       </Drawer>
 
+      <PhotoInspectorDialog
+        open={inspectorData.open}
+        onClose={() => setInspectorData((prev) => ({ ...prev, open: false }))}
+        name={inspectorData.name}
+        photoUrl={inspectorData.photoUrl}
+        extraPhotos={inspectorData.extraPhotos}
+        status={inspectorData.status}
+      />
+
+      <ConfirmDeleteDialog
+        open={confirmDelete.open}
+        onClose={() => setConfirmDelete((prev) => ({ ...prev, open: false }))}
+        title={confirmDelete.isRejection ? "Rejeitar Solicitação" : "Excluir Cadastro Permanentemente"}
+        description={
+          confirmDelete.isRejection
+            ? `Tem certeza que deseja rejeitar a solicitação de "${confirmDelete.name}"? Os dados de imagem e biometria serão excluídos em definitivo do banco de dados.`
+            : `Tem certeza que deseja excluir o cadastro de "${confirmDelete.name}"? Esta ação removerá a biometria facial e a foto do sistema de forma irreversível.`
+        }
+        confirmLabel={confirmDelete.isRejection ? "Rejeitar e Apagar" : "Excluir Definitivamente"}
+        onConfirm={() => onDeleteFace(confirmDelete.id)}
+      />
+
       <Dialog
-        open={Boolean(editingPerson)}
-        onClose={handleCloseEdit}
+        open={Boolean(editingFace)}
+        onClose={() => !savingEdit && setEditingFace(null)}
         maxWidth="xs"
         fullWidth
-        PaperProps={{
-          sx: {
-            borderRadius: 3.5,
-            p: 1,
-            boxShadow: "0 10px 40px rgba(0,0,0,0.12)",
-          },
-        }}
+        PaperProps={{ sx: { borderRadius: 3.5, p: 1 } }}
       >
-        <DialogTitle sx={{ fontWeight: "bold", fontSize: "1.2rem", pb: 1, pt: 2 }}>
-          Editar Cadastro
-        </DialogTitle>
-        <DialogContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", pt: 1, gap: 2.5 }}>
-          <Badge
-            overlap="circular"
-            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-            badgeContent={
-              <Tooltip title="Trocar foto principal">
-                <IconButton
-                  size="small"
-                  onClick={() => fileInputRef.current?.click()}
-                  sx={{
-                    bgcolor: "primary.main",
-                    color: "#ffffff",
-                    "&:hover": { bgcolor: "primary.dark" },
-                    boxShadow: 2,
-                    width: 32,
-                    height: 32,
-                  }}
-                >
-                  <PhotoCamera sx={{ fontSize: 17 }} />
-                </IconButton>
-              </Tooltip>
-            }
-          >
-            <Avatar
-              src={editImageSrc || editingPerson?.imageSrc}
-              alt={editName}
-              sx={{ width: 92, height: 92, boxShadow: 2, border: 2, borderColor: "background.paper" }}
-            />
-          </Badge>
+        <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>Editar Cadastro</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} alignItems="center" sx={{ mt: 1 }}>
+            {editError && <Alert severity="error" sx={{ width: "100%" }}>{editError}</Alert>}
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            hidden
-            accept="image/jpeg,image/png,image/webp"
-            onChange={handleFileChange}
-          />
-
-          <TextField
-            label="Nome Completo"
-            fullWidth
-            size="small"
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            disabled={isSaving}
-            autoFocus
-            sx={{
-              "& .MuiOutlinedInput-root": {
-                borderRadius: 2,
-              },
-            }}
-          />
-
-          <Paper
-            elevation={0}
-            sx={{
-              width: "100%",
-              p: 2,
-              borderRadius: 2.5,
-              bgcolor: "action.hover",
-              boxSizing: "border-box",
-            }}
-          >
-            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="subtitle2" fontWeight="bold" sx={{ fontSize: "0.85rem", color: "text.primary" }}>
-                  Fotos Adicionais
-                </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap display="block">
-                  {editAdditionalPhotos.length === 0
-                    ? "Nenhuma foto extra cadastrada"
-                    : `${editAdditionalPhotos.length} foto(s) de reforço`}
-                </Typography>
-              </Box>
-
-              <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-                <Tooltip title="Tirar foto pela webcam">
-                  <IconButton
-                    size="small"
-                    onClick={() => setEditCameraOpen(true)}
-                    sx={{
-                      bgcolor: "background.paper",
-                      boxShadow: "0 2px 6px rgba(0,0,0,0.06)",
-                      p: 1,
-                      borderRadius: 2,
-                      "&:hover": { bgcolor: "background.paper" },
-                    }}
-                  >
-                    <PhotoCamera fontSize="small" color="primary" />
-                  </IconButton>
-                </Tooltip>
-
-                <Tooltip title="Enviar fotos do dispositivo">
-                  <IconButton
-                    size="small"
-                    onClick={() => multiFileInputRef.current?.click()}
-                    sx={{
-                      bgcolor: "background.paper",
-                      boxShadow: "0 2px 6px rgba(0,0,0,0.06)",
-                      p: 1,
-                      borderRadius: 2,
-                      "&:hover": { bgcolor: "background.paper" },
-                    }}
-                  >
-                    <AddPhotoAlternate fontSize="small" color="primary" />
-                  </IconButton>
-                </Tooltip>
-              </Stack>
-
+            <Box sx={{ position: "relative" }}>
+              <Avatar
+                src={editImage}
+                alt="Foto principal"
+                sx={{ width: 90, height: 90, border: 2, borderColor: "primary.main" }}
+              />
+              <IconButton
+                size="small"
+                onClick={() => fileInputRef.current?.click()}
+                sx={{
+                  position: "absolute",
+                  bottom: -4,
+                  right: -4,
+                  bgcolor: "primary.main",
+                  color: "white",
+                  "&:hover": { bgcolor: "primary.dark" },
+                }}
+              >
+                <PhotoCamera sx={{ fontSize: 18 }} />
+              </IconButton>
               <input
-                ref={multiFileInputRef}
+                ref={fileInputRef}
                 type="file"
                 hidden
-                multiple
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleMultiFileChange}
+                accept="image/*"
+                onChange={handleMainPhotoUpload}
               />
-            </Stack>
+            </Box>
 
-            {editAdditionalPhotos.length > 0 && (
-              <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ mt: 1.5, pt: 0.5 }}>
-                {editAdditionalPhotos.map((photo, index) => (
-                  <Box key={index} sx={{ position: "relative" }}>
-                    <Box
-                      component="img"
-                      src={photo}
-                      alt={`Foto extra ${index + 1}`}
-                      sx={{
-                        width: 52,
-                        height: 52,
-                        borderRadius: 2,
-                        objectFit: "cover",
-                        border: 1,
-                        borderColor: "divider",
-                        boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
-                      }}
-                    />
-                    <IconButton
-                      size="small"
-                      onClick={() => handleRemoveAdditionalPhoto(index)}
-                      sx={{
-                        position: "absolute",
-                        top: -6,
-                        right: -6,
-                        bgcolor: "error.main",
-                        color: "white",
-                        p: 0.3,
-                        boxShadow: 2,
-                        "&:hover": { bgcolor: "error.dark" },
-                      }}
-                    >
-                      <Close sx={{ fontSize: 13 }} />
+            <TextField
+              label="Nome Completo"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              fullWidth
+              size="small"
+              required
+            />
+
+            <Box sx={{ width: "100%" }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                <Typography variant="caption" fontWeight={700} color="text.secondary">
+                  FOTOS COMPLEMENTARES ({editExtraPhotos.length})
+                </Typography>
+                <Stack direction="row" spacing={0.5}>
+                  <Tooltip title="Tirar foto complementar pela webcam">
+                    <IconButton size="small" onClick={() => startEditCamera("extra")}>
+                      <PhotoCamera fontSize="small" />
                     </IconButton>
-                  </Box>
-                ))}
+                  </Tooltip>
+                  <Tooltip title="Carregar fotos complementares do computador">
+                    <IconButton size="small" onClick={() => extraPhotosInputRef.current?.click()}>
+                      <AddPhotoAlternate fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+                <input
+                  ref={extraPhotosInputRef}
+                  type="file"
+                  hidden
+                  multiple
+                  accept="image/*"
+                  onChange={handleExtraPhotosUpload}
+                />
               </Stack>
-            )}
-          </Paper>
+
+              {editExtraPhotos.length > 0 && (
+                <Stack direction="row" spacing={1} sx={{ overflowX: "auto", py: 0.5 }}>
+                  {editExtraPhotos.map((photo, idx) => (
+                    <Box key={idx} sx={{ position: "relative", flexShrink: 0 }}>
+                      <Box
+                        component="img"
+                        src={photo}
+                        alt={`Extra ${idx + 1}`}
+                        sx={{ width: 50, height: 50, borderRadius: 1.5, objectFit: "cover" }}
+                      />
+                      <IconButton
+                        size="small"
+                        onClick={() => setEditExtraPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                        sx={{
+                          position: "absolute",
+                          top: -6,
+                          right: -6,
+                          bgcolor: "error.main",
+                          color: "white",
+                          p: 0.2,
+                          "&:hover": { bgcolor: "error.dark" },
+                        }}
+                      >
+                        <Close sx={{ fontSize: 12 }} />
+                      </IconButton>
+                    </Box>
+                  ))}
+                </Stack>
+              )}
+            </Box>
+          </Stack>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, pt: 1, gap: 1 }}>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button
-            onClick={handleCloseEdit}
-            disabled={isSaving}
-            sx={{
-              bgcolor: "action.hover",
-              color: "text.primary",
-              borderRadius: 2.5,
-              px: 2.5,
-              py: 0.9,
-              fontWeight: 600,
-              textTransform: "none",
-              "&:hover": { bgcolor: "action.selected" },
-            }}
+            onClick={() => setEditingFace(null)}
+            disabled={savingEdit}
+            sx={{ bgcolor: "action.hover", color: "text.primary", borderRadius: 2, textTransform: "none" }}
           >
             Cancelar
           </Button>
           <Button
-            variant="contained"
-            color="primary"
-            disableElevation
             onClick={handleSaveEdit}
-            disabled={!editName.trim() || isSaving}
-            sx={{
-              borderRadius: 2.5,
-              px: 3,
-              py: 0.9,
-              fontWeight: 600,
-              textTransform: "none",
-            }}
+            variant="contained"
+            disabled={savingEdit}
+            sx={{ borderRadius: 2, textTransform: "none", fontWeight: 600 }}
           >
-            {isSaving ? "Salvando..." : "Salvar Alterações"}
+            {savingEdit ? "Salvando e Recalculando..." : "Salvar Alterações"}
           </Button>
         </DialogActions>
       </Dialog>
 
-      <Dialog open={editCameraOpen} onClose={() => setEditCameraOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: "bold", pb: 1 }}>
-          Tirar Foto Complementar
-        </DialogTitle>
-        <DialogContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", pt: 1 }}>
+      <Dialog open={editCameraOpen} onClose={closeEditCamera} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>Capturar Foto Complementar</DialogTitle>
+        <DialogContent sx={{ textAlign: "center", p: 2 }}>
           <Box
-            sx={{
-              position: "relative",
-              width: "100%",
-              aspectRatio: "4/3",
-              borderRadius: 2,
-              overflow: "hidden",
-              bgcolor: "black",
-              mb: 2,
-            }}
-          >
-            <video
-              ref={editVideoRef}
-              autoPlay
-              playsInline
-              muted
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                transform: "scaleX(-1)",
-              }}
-            />
-          </Box>
+            component="video"
+            ref={editVideoRef}
+            autoPlay
+            playsInline
+            muted
+            sx={{ width: "100%", height: 260, objectFit: "cover", borderRadius: 2, bgcolor: "black" }}
+          />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, justifyContent: "space-between" }}>
-          <Button
-            onClick={() => setEditCameraOpen(false)}
-            sx={{
-              bgcolor: "action.hover",
-              color: "text.primary",
-              borderRadius: 2,
-              textTransform: "none",
-              fontWeight: 600,
-            }}
-          >
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={closeEditCamera} sx={{ borderRadius: 2, textTransform: "none" }}>
             Cancelar
           </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<PhotoCamera />}
-            disableElevation
-            onClick={capturePhotoForEdit}
-            sx={{ borderRadius: 2, textTransform: "none", fontWeight: 600 }}
-          >
+          <Button onClick={captureEditPhoto} variant="contained" sx={{ borderRadius: 2, textTransform: "none" }}>
             Capturar Foto
           </Button>
         </DialogActions>
