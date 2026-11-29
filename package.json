@@ -19,6 +19,8 @@
     "@mui/icons-material": "^9.5.0",
     "@mui/material": "^9.5.0",
     "date-fns": "^3.6.0",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
     "lucide-react": "^0.462.0",
     "modern-face-api": "^0.22.5",
     "next-themes": "^0.3.0",

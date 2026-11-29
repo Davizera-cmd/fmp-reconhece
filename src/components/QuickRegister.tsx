@@ -16,6 +16,8 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  Checkbox,
+  FormControlLabel,
 } from "@mui/material";
 import {
   PersonAdd,
@@ -28,6 +30,7 @@ import {
 export interface RegisterPayload {
   name: string;
   additionalPhotos: string[];
+  lgpdAccepted: boolean;
 }
 
 interface QuickRegisterProps {
@@ -64,6 +67,7 @@ export default function QuickRegister({
 }: QuickRegisterProps) {
   const [name, setName] = useState("");
   const [additionalPhotos, setAdditionalPhotos] = useState<string[]>([]);
+  const [lgpdAccepted, setLgpdAccepted] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
 
@@ -118,10 +122,11 @@ export default function QuickRegister({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim()) {
+    if (name.trim() && lgpdAccepted) {
       onRegister({
         name: name.trim(),
         additionalPhotos,
+        lgpdAccepted,
       });
     }
   };
@@ -279,6 +284,21 @@ export default function QuickRegister({
             )}
           </Box>
 
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={lgpdAccepted}
+                onChange={(e) => setLgpdAccepted(e.target.checked)}
+                color="primary"
+              />
+            }
+            label={
+              <Typography variant="caption" color="text.secondary">
+                Autorizo o armazenamento da minha imagem e vetor facial para fins de demonstração acadêmica (LGPD).
+              </Typography>
+            }
+          />
+
           <CardActions sx={{ p: 0, justifyContent: "flex-end", gap: 1 }}>
             <Button
               onClick={onCancel}
@@ -298,7 +318,7 @@ export default function QuickRegister({
               type="submit"
               variant="contained"
               color="primary"
-              disabled={!name.trim()}
+              disabled={!name.trim() || !lgpdAccepted}
               disableElevation
               sx={{
                 borderRadius: 2,

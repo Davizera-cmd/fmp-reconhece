@@ -173,6 +173,68 @@ export function useFaceRecognition() {
     [dbReady]
   );
 
+  const matchAllFacesRemote = useCallback(
+    async (
+      imageElement: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
+    ): Promise<
+      Array<{
+        person: Person | null;
+        distance: number | null;
+        box: { x: number; y: number; width: number; height: number };
+      }>
+    > => {
+      if (!modelsLoaded) return [];
+
+      const detections = await faceapi
+        .detectAllFaces(imageElement)
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+
+      if (!detections || detections.length === 0) return [];
+
+      return Promise.all(
+        detections.map(async (det) => {
+          const { x, y, width, height } = det.detection.box;
+          const response = await fetch("/api/reconhecer", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ descriptor: Array.from(det.descriptor) }),
+          });
+
+          if (!response.ok) {
+            throw new Error("Falha ao consultar serviço de reconhecimento.");
+          }
+
+          const data = await response.json();
+          if (data.matched && data.name) {
+            return {
+              person: {
+                id: "remote",
+                name: data.name,
+                photoDataUrl: "",
+                createdAt: new Date().toISOString(),
+              },
+              distance: typeof data.distance === "number" ? data.distance : null,
+              box: { x, y, width, height },
+            };
+          }
+
+          return { person: null, distance: null, box: { x, y, width, height } };
+        })
+      );
+    },
+    [modelsLoaded]
+  );
+
+  const extractSingleDescriptor = useCallback(
+    async (imageSrc: string): Promise<number[] | null> => {
+      if (!modelsLoaded) return null;
+      const descriptor = await descriptorFromImage(imageSrc);
+      return descriptor ? Array.from(descriptor) : null;
+    },
+    [modelsLoaded]
+  );
+
   const matchAllFaces = useCallback(
     async (
       imageElement: HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
@@ -336,6 +398,8 @@ export function useFaceRecognition() {
     persons,
     matchFace,
     matchAllFaces,
+    matchAllFacesRemote,
+    extractSingleDescriptor,
     detectLiveFace: async (input: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement) => {
       if (!modelsLoaded) return null;
       try {

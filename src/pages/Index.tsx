@@ -23,11 +23,15 @@ import {
   CheckCircle,
   PersonOff,
   PersonAdd,
+  AdminPanelSettings,
+  Logout,
 } from "@mui/icons-material";
 import CameraCapture, { FaceResult } from "@/components/CameraCapture";
 import QuickRegister, { RegisterPayload } from "@/components/QuickRegister";
 import PersonDatabaseDrawer from "@/components/PersonDatabaseDrawer";
+import { AdminLoginDialog } from "@/components/AdminLoginDialog";
 import { useFaceRecognition } from "@/hooks/useFaceRecognition";
+import { useAuthAdmin } from "@/hooks/useAuthAdmin";
 import { useColorMode } from "@/theme/ThemeProvider";
 import { distanceToSimilarityPercent } from "@/lib/faceDescriptorSimilarity";
 
@@ -38,13 +42,15 @@ type AppState = "camera" | "result" | "register";
 
 export default function Index() {
   const { mode, toggleColorMode } = useColorMode();
+  const { isAdmin, login, logout } = useAuthAdmin();
   const {
     loading,
     loadError,
     modelsLoaded,
     dbReady,
     persons,
-    matchAllFaces,
+    matchAllFacesRemote,
+    extractSingleDescriptor,
     detectLiveFace,
     addPerson,
     updatePerson,
@@ -57,10 +63,13 @@ export default function Index() {
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [faceResults, setFaceResults] = useState<FaceResult[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const handleMultiCapture = useCallback(
     async (imageDataUrl: string) => {
       setCapturedImage(imageDataUrl);
+      setStatusMessage(null);
       setScanning(true);
 
       const img = new Image();
@@ -69,25 +78,65 @@ export default function Index() {
         img.onload = resolve;
       });
 
-      const results = await matchAllFaces(img);
-      setFaceResults(results);
-      setScanning(false);
-
-      if (results.length === 0) {
-        setState("result");
+      try {
+        const results = await matchAllFacesRemote(img);
+        setFaceResults(results);
+        if (results.length === 0) {
+          setState("result");
+        }
+      } catch (err) {
+        const text = err instanceof Error ? err.message : "Erro ao reconhecer rosto.";
+        setStatusMessage({ type: "error", text });
+      } finally {
+        setScanning(false);
       }
     },
-    [matchAllFaces]
+    [matchAllFacesRemote]
   );
 
   const handleRegister = useCallback(
     async (payload: RegisterPayload) => {
-      if (capturedImage) {
+      if (!capturedImage) return;
+
+      if (isAdmin) {
         await addPerson(payload.name, capturedImage, payload.additionalPhotos);
         reset();
+        return;
       }
+
+      const descriptor = await extractSingleDescriptor(capturedImage);
+      if (!descriptor) {
+        setStatusMessage({ type: "error", text: "Não foi possível extrair o vetor facial da foto." });
+        return;
+      }
+
+      const response = await fetch("/api/solicitar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: payload.name,
+          photoDataUrl: capturedImage,
+          descriptor,
+          lgpdAccepted: payload.lgpdAccepted,
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setStatusMessage({
+          type: "error",
+          text: data.error || "Erro ao enviar solicitação de cadastro.",
+        });
+        return;
+      }
+
+      reset();
+      setStatusMessage({
+        type: "success",
+        text: "Solicitação enviada! Aguarde a aprovação do administrador.",
+      });
     },
-    [addPerson, capturedImage]
+    [addPerson, capturedImage, extractSingleDescriptor, isAdmin]
   );
 
   const reset = () => {
@@ -201,33 +250,64 @@ export default function Index() {
             </Stack>
 
             <Stack direction="row" spacing={1.5} alignItems="center">
-              <Button
-                variant="text"
-                color="inherit"
-                startIcon={<Group fontSize="small" />}
-                onClick={() => setDrawerOpen(true)}
-                sx={{
-                  bgcolor: mode === "light" ? "#f1f3f5" : "#1e1e1e",
-                  color: mode === "light" ? "#212529" : "#f8f9fa",
-                  textTransform: "none",
-                  fontWeight: 600,
-                  fontSize: "0.85rem",
-                  px: 2,
-                  py: 0.8,
-                  borderRadius: 2.5,
-                  "&:hover": {
-                    bgcolor: mode === "light" ? "#e9ecef" : "#2a2a2a",
-                  },
-                }}
-              >
-                Cadastros
-                <Chip
-                  label={persons.length}
-                  size="small"
-                  color="primary"
-                  sx={{ ml: 1, height: 20, fontSize: "0.75rem", fontWeight: "bold" }}
-                />
-              </Button>
+              {isAdmin ? (
+                <>
+                  <Button
+                    variant="text"
+                    color="inherit"
+                    startIcon={<Group fontSize="small" />}
+                    onClick={() => setDrawerOpen(true)}
+                    sx={{
+                      bgcolor: mode === "light" ? "#f1f3f5" : "#1e1e1e",
+                      color: mode === "light" ? "#212529" : "#f8f9fa",
+                      textTransform: "none",
+                      fontWeight: 600,
+                      fontSize: "0.85rem",
+                      px: 2,
+                      py: 0.8,
+                      borderRadius: 2.5,
+                      "&:hover": {
+                        bgcolor: mode === "light" ? "#e9ecef" : "#2a2a2a",
+                      },
+                    }}
+                  >
+                    Cadastros
+                    <Chip
+                      label={persons.length}
+                      size="small"
+                      color="primary"
+                      sx={{ ml: 1, height: 20, fontSize: "0.75rem", fontWeight: "bold" }}
+                    />
+                  </Button>
+                  <Tooltip title="Sair do modo Admin">
+                    <IconButton color="inherit" onClick={logout}>
+                      <Logout fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </>
+              ) : (
+                <Button
+                  variant="text"
+                  color="inherit"
+                  startIcon={<AdminPanelSettings fontSize="small" />}
+                  onClick={() => setLoginOpen(true)}
+                  sx={{
+                    bgcolor: mode === "light" ? "#f1f3f5" : "#1e1e1e",
+                    color: mode === "light" ? "#212529" : "#f8f9fa",
+                    textTransform: "none",
+                    fontWeight: 600,
+                    fontSize: "0.85rem",
+                    px: 2,
+                    py: 0.8,
+                    borderRadius: 2.5,
+                    "&:hover": {
+                      bgcolor: mode === "light" ? "#e9ecef" : "#2a2a2a",
+                    },
+                  }}
+                >
+                  Admin
+                </Button>
+              )}
 
               <Tooltip title={mode === "dark" ? "Mudar para Modo Claro" : "Mudar para Modo Escuro"}>
                 <IconButton
@@ -386,6 +466,20 @@ export default function Index() {
         onUpdatePerson={updatePerson}
         onImportJSON={importPersonsJSON}
       />
+
+      <AdminLoginDialog
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onLogin={login}
+      />
+
+      {statusMessage && (
+        <Box sx={{ position: "fixed", bottom: 24, right: 24, zIndex: 1400, maxWidth: 420 }}>
+          <Alert severity={statusMessage.type} onClose={() => setStatusMessage(null)} variant="filled">
+            {statusMessage.text}
+          </Alert>
+        </Box>
+      )}
 
       <Box
         component="footer"
