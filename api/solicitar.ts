@@ -8,7 +8,8 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const { name, photoDataUrl, descriptor, lgpdAccepted } = req.body ?? {};
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    const { name, photoDataUrl, descriptor, lgpdAccepted } = body ?? {};
 
     if (typeof name !== "string" || name.trim().length < 2) {
       return res.status(400).json({ error: "Informe um nome válido." });

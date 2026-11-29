@@ -280,7 +280,19 @@ export default function Index() {
                     />
                   </Button>
                   <Tooltip title="Sair do modo Admin">
-                    <IconButton color="inherit" onClick={logout}>
+                    <IconButton
+                      color="inherit"
+                      onClick={logout}
+                      sx={{
+                        bgcolor: mode === "light" ? "#f1f3f5" : "#1e1e1e",
+                        color: mode === "light" ? "#212529" : "#f8f9fa",
+                        borderRadius: 2.5,
+                        p: 1.1,
+                        "&:hover": {
+                          bgcolor: mode === "light" ? "#e9ecef" : "#2a2a2a",
+                        },
+                      }}
+                    >
                       <Logout fontSize="small" />
                     </IconButton>
                   </Tooltip>

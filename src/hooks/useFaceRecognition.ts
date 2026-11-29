@@ -202,7 +202,8 @@ export function useFaceRecognition() {
           });
 
           if (!response.ok) {
-            throw new Error("Falha ao consultar serviço de reconhecimento.");
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.error || `Falha no serviço de reconhecimento (${response.status}).`);
           }
 
           const data = await response.json();
