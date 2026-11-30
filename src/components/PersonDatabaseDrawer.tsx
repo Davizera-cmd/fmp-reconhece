@@ -79,6 +79,12 @@ interface PersonDatabaseDrawerProps {
   approvedFaces: FirestoreFaceRecord[];
   onApproveFace: (id: string) => Promise<void>;
   onDeleteFace: (id: string) => Promise<void>;
+  onCreateFace?: (payload: {
+    name: string;
+    photoDataUrl: string;
+    extraPhotos: string[];
+    descriptors: Array<{ values: number[] }>;
+  }) => Promise<string>;
   onUpdateFace: (
     id: string,
     payload: {
@@ -99,12 +105,17 @@ export default function PersonDatabaseDrawer({
   approvedFaces,
   onApproveFace,
   onDeleteFace,
+  onCreateFace,
   onUpdateFace,
   onExtractDescriptor,
 }: PersonDatabaseDrawerProps) {
   const [tabIndex, setTabIndex] = useState<number>(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState<"recent" | "name">("recent");
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const jsonInputRef = useRef<HTMLInputElement>(null);
 
   const [inspectorData, setInspectorData] = useState<{
     open: boolean;
@@ -156,6 +167,75 @@ export default function PersonDatabaseDrawer({
 
     return result;
   }, [currentList, searchTerm, sortBy]);
+
+  const handleExportJSON = () => {
+    const dataToExport = approvedFaces.map((f) => ({
+      name: f.name,
+      photoDataUrl: f.photoDataUrl,
+      extraPhotos: f.extraPhotos || [],
+      createdAt: f.createdAt,
+    }));
+    const blob = new Blob([JSON.stringify(dataToExport, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `backup_fmp_reconhece_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleJSONFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    setImportStatus(null);
+    setImportError(null);
+    if (!file || !onCreateFace) return;
+
+    setIsImporting(true);
+    try {
+      const text = await file.text();
+      const items = JSON.parse(text);
+      if (!Array.isArray(items)) {
+        throw new Error("Arquivo JSON inválido. Deve ser um array de cadastros.");
+      }
+
+      let count = 0;
+      for (const item of items) {
+        if (!item.name || !item.photoDataUrl) continue;
+        const mainDesc = await onExtractDescriptor(item.photoDataUrl);
+        if (!mainDesc) continue;
+
+        const descriptors: Array<{ values: number[] }> = [{ values: mainDesc }];
+        const extraPhotos: string[] = [];
+
+        if (Array.isArray(item.extraPhotos)) {
+          for (const extra of item.extraPhotos) {
+            const desc = await onExtractDescriptor(extra);
+            if (desc) {
+              descriptors.push({ values: desc });
+              extraPhotos.push(extra);
+            }
+          }
+        }
+
+        await onCreateFace({
+          name: item.name,
+          photoDataUrl: item.photoDataUrl,
+          extraPhotos,
+          descriptors,
+        });
+        count++;
+      }
+
+      setImportStatus(`${count} cadastro(s) importado(s) com sucesso para o banco!`);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Erro ao importar arquivo JSON.");
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   const handleOpenInspector = (face: FirestoreFaceRecord) => {
     setInspectorData({
@@ -365,6 +445,70 @@ export default function PersonDatabaseDrawer({
               sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.92rem", px: 1 }}
             />
           </Tabs>
+
+          <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+            <Button
+              variant="outlined"
+              size="small"
+              fullWidth
+              startIcon={<FileDownload sx={{ fontSize: "16px !important" }} />}
+              onClick={handleExportJSON}
+              disabled={approvedFaces.length === 0}
+              sx={{
+                borderRadius: 2,
+                textTransform: "none",
+                fontWeight: 600,
+                fontSize: "0.8rem",
+                py: 0.6,
+                borderColor: "divider",
+                color: "text.primary",
+                "&:hover": { bgcolor: "action.hover", borderColor: "divider" },
+              }}
+            >
+              Exportar JSON
+            </Button>
+
+            <Button
+              variant="outlined"
+              size="small"
+              fullWidth
+              startIcon={<FileUpload sx={{ fontSize: "16px !important" }} />}
+              onClick={() => jsonInputRef.current?.click()}
+              disabled={isImporting}
+              sx={{
+                borderRadius: 2,
+                textTransform: "none",
+                fontWeight: 600,
+                fontSize: "0.8rem",
+                py: 0.6,
+                borderColor: "divider",
+                color: "text.primary",
+                "&:hover": { bgcolor: "action.hover", borderColor: "divider" },
+              }}
+            >
+              {isImporting ? "Importando..." : "Importar JSON"}
+            </Button>
+
+            <input
+              ref={jsonInputRef}
+              type="file"
+              hidden
+              accept=".json,application/json"
+              onChange={handleJSONFileSelected}
+            />
+          </Stack>
+
+          {importStatus && (
+            <Alert severity="success" sx={{ mb: 2, py: 0.4, borderRadius: 2, fontSize: "0.8rem" }}>
+              {importStatus}
+            </Alert>
+          )}
+
+          {importError && (
+            <Alert severity="error" sx={{ mb: 2, py: 0.4, borderRadius: 2, fontSize: "0.8rem" }}>
+              {importError}
+            </Alert>
+          )}
 
           <Stack direction="row" spacing={1.5} sx={{ mb: 2 }}>
             <TextField

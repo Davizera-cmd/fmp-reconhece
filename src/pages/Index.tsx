@@ -58,6 +58,7 @@ export default function Index() {
     approveFace,
     deleteFace,
     updateFace,
+    createFace,
   } = useFirestoreFaces(isAdmin);
 
   const {
@@ -572,6 +573,7 @@ export default function Index() {
         approvedFaces={approvedFaces}
         onApproveFace={approveFace}
         onDeleteFace={deleteFace}
+        onCreateFace={createFace}
         onUpdateFace={updateFace}
         onExtractDescriptor={extractSingleDescriptor}
       />

@@ -22,7 +22,7 @@ export function PrivacyTermsDialog({ open, onClose }: PrivacyTermsDialogProps) {
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
       <DialogTitle sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1, color: "primary.main" }}>
         <Security color="primary" />
-        Termos de Uso e Privacidade — LGPD
+        Termos de Uso e Privacidade - LGPD
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5}>
