@@ -30,6 +30,7 @@ import {
   Security,
   HowToReg,
 } from "@mui/icons-material";
+import { Snackbar, Slide } from "@mui/material";
 import CameraCapture, { FaceResult } from "@/components/CameraCapture";
 import QuickRegister, { RegisterPayload } from "@/components/QuickRegister";
 import PersonDatabaseDrawer from "@/components/PersonDatabaseDrawer";
@@ -591,13 +592,27 @@ export default function Index() {
         onClose={() => setStatusListOpen(false)}
       />
 
-      {statusMessage && (
-        <Box sx={{ position: "fixed", bottom: 24, right: 24, zIndex: 1400, maxWidth: 420 }}>
-          <Alert severity={statusMessage.type} onClose={() => setStatusMessage(null)} variant="filled" sx={{ borderRadius: 2 }}>
-            {statusMessage.text}
-          </Alert>
-        </Box>
-      )}
+      <Snackbar
+        open={Boolean(statusMessage)}
+        autoHideDuration={5000}
+        onClose={() => setStatusMessage(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        TransitionComponent={(props) => <Slide {...props} direction="up" />}
+      >
+        <Alert
+          severity={statusMessage?.type || "info"}
+          onClose={() => setStatusMessage(null)}
+          variant="filled"
+          elevation={6}
+          sx={{
+            borderRadius: 2.5,
+            fontWeight: 600,
+            boxShadow: "0 8px 24px rgba(0,0,0,0.16)",
+          }}
+        >
+          {statusMessage?.text}
+        </Alert>
+      </Snackbar>
 
       <Box
         component="footer"

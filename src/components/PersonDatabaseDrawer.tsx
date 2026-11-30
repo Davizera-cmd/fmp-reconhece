@@ -29,6 +29,7 @@ import {
   Select,
   MenuItem,
   FormControl,
+  Fade,
 } from "@mui/material";
 import {
   Delete,
@@ -428,152 +429,153 @@ export default function PersonDatabaseDrawer({
               </Box>
             ) : (
               <Stack spacing={1.5}>
-                {filteredAndSorted.map((face) => (
-                  <Paper
-                    key={face.id}
-                    elevation={0}
-                    sx={{
-                      p: 1.8,
-                      borderRadius: 3,
-                      bgcolor: "background.paper",
-                      border: 1,
-                      borderColor: "divider",
-                      transition: "all 0.2s ease",
-                      "&:hover": {
-                        borderColor: "primary.light",
-                        boxShadow: "0 6px 20px rgba(0, 0, 0, 0.04)",
-                      },
-                    }}
-                  >
-                    <Stack direction="row" spacing={1.8} alignItems="center" justifyContent="space-between">
-                      <Stack
-                        direction="row"
-                        spacing={1.6}
-                        alignItems="center"
-                        sx={{ cursor: "pointer", flex: 1, minWidth: 0 }}
-                        onClick={() => handleOpenInspector(face)}
-                      >
-                        <Avatar
-                          src={face.photoDataUrl}
-                          alt={face.name}
-                          sx={{
-                            width: 48,
-                            height: 48,
-                            borderRadius: 2,
-                            boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
-                          }}
-                        />
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={700} noWrap sx={{ fontSize: "0.92rem", color: "text.primary" }}>
-                            {face.name}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary" sx={{ display: "block", fontSize: "0.75rem", mt: 0.2 }}>
-                            {formatDateBR(face.createdAt)}
-                          </Typography>
-                          {face.extraPhotos && face.extraPhotos.length > 0 && (
-                            <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600, fontSize: "0.72rem" }}>
-                              +{face.extraPhotos.length} foto(s) extra
+                {filteredAndSorted.map((face, index) => (
+                  <Fade in timeout={250 + Math.min(index * 40, 400)} key={face.id}>
+                    <Paper
+                      elevation={0}
+                      sx={{
+                        p: 1.8,
+                        borderRadius: 3,
+                        bgcolor: "background.paper",
+                        border: 1,
+                        borderColor: "divider",
+                        transition: "all 0.2s ease",
+                        "&:hover": {
+                          borderColor: "primary.light",
+                          boxShadow: "0 6px 20px rgba(0, 0, 0, 0.04)",
+                        },
+                      }}
+                    >
+                      <Stack direction="row" spacing={1.8} alignItems="center" justifyContent="space-between">
+                        <Stack
+                          direction="row"
+                          spacing={1.6}
+                          alignItems="center"
+                          sx={{ cursor: "pointer", flex: 1, minWidth: 0 }}
+                          onClick={() => handleOpenInspector(face)}
+                        >
+                          <Avatar
+                            src={face.photoDataUrl}
+                            alt={face.name}
+                            sx={{
+                              width: 48,
+                              height: 48,
+                              borderRadius: 2,
+                              boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+                            }}
+                          />
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" fontWeight={700} noWrap sx={{ fontSize: "0.92rem", color: "text.primary" }}>
+                              {face.name}
                             </Typography>
-                          )}
-                        </Box>
-                      </Stack>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: "block", fontSize: "0.75rem", mt: 0.2 }}>
+                              {formatDateBR(face.createdAt)}
+                            </Typography>
+                            {face.extraPhotos && face.extraPhotos.length > 0 && (
+                              <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600, fontSize: "0.72rem" }}>
+                                +{face.extraPhotos.length} foto(s) extra
+                              </Typography>
+                            )}
+                          </Box>
+                        </Stack>
 
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        {face.status === "pendente" ? (
-                          <>
-                            <Button
-                              size="small"
-                              variant="contained"
-                              disableElevation
-                              disabled={approvingId === face.id || deletingId === face.id}
-                              onClick={async () => {
-                                setApprovingId(face.id);
-                                try {
-                                  await onApproveFace(face.id);
-                                } finally {
-                                  setApprovingId(null);
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          {face.status === "pendente" ? (
+                            <>
+                              <Button
+                                size="small"
+                                variant="contained"
+                                disableElevation
+                                disabled={approvingId === face.id || deletingId === face.id}
+                                onClick={async () => {
+                                  setApprovingId(face.id);
+                                  try {
+                                    await onApproveFace(face.id);
+                                  } finally {
+                                    setApprovingId(null);
+                                  }
+                                }}
+                                sx={{
+                                  bgcolor: "#1e8e3e",
+                                  color: "#ffffff",
+                                  textTransform: "none",
+                                  fontWeight: 600,
+                                  fontSize: "0.82rem",
+                                  borderRadius: 2,
+                                  px: 2,
+                                  py: 0.6,
+                                  "&:hover": { bgcolor: "#137333" },
+                                }}
+                              >
+                                {approvingId === face.id ? "Aprovando..." : "Aprovar"}
+                              </Button>
+                              <Button
+                                size="small"
+                                disabled={approvingId === face.id || deletingId === face.id}
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    open: true,
+                                    id: face.id,
+                                    name: face.name,
+                                    isRejection: true,
+                                  })
                                 }
-                              }}
-                              sx={{
-                                bgcolor: "#1e8e3e",
-                                color: "#ffffff",
-                                textTransform: "none",
-                                fontWeight: 600,
-                                fontSize: "0.82rem",
-                                borderRadius: 2,
-                                px: 2,
-                                py: 0.6,
-                                "&:hover": { bgcolor: "#137333" },
-                              }}
-                            >
-                              {approvingId === face.id ? "Aprovando..." : "Aprovar"}
-                            </Button>
-                            <Button
-                              size="small"
-                              disabled={approvingId === face.id || deletingId === face.id}
-                              onClick={() =>
-                                setConfirmDelete({
-                                  open: true,
-                                  id: face.id,
-                                  name: face.name,
-                                  isRejection: true,
-                                })
-                              }
-                              sx={{
-                                bgcolor: "action.hover",
-                                color: "error.main",
-                                textTransform: "none",
-                                fontWeight: 600,
-                                fontSize: "0.82rem",
-                                borderRadius: 2,
-                                px: 1.8,
-                                py: 0.6,
-                                "&:hover": { bgcolor: "action.selected" },
-                              }}
-                            >
-                              {deletingId === face.id ? "Rejeitando..." : "Rejeitar"}
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <IconButton
-                              size="small"
-                              onClick={() => handleStartEdit(face)}
-                              sx={{
-                                bgcolor: "action.hover",
-                                color: "text.primary",
-                                borderRadius: 2,
-                                p: 0.8,
-                                "&:hover": { color: "primary.main", bgcolor: "action.selected" },
-                              }}
-                            >
-                              <Edit fontSize="small" />
-                            </IconButton>
-                            <IconButton
-                              size="small"
-                              onClick={() =>
-                                setConfirmDelete({
-                                  open: true,
-                                  id: face.id,
-                                  name: face.name,
-                                  isRejection: false,
-                                })
-                              }
-                              sx={{
-                                bgcolor: "action.hover",
-                                color: "error.main",
-                                borderRadius: 2,
-                                p: 0.8,
-                                "&:hover": { bgcolor: "action.selected" },
-                              }}
-                            >
-                              <Delete fontSize="small" />
-                            </IconButton>
-                          </>
-                        )}
+                                sx={{
+                                  bgcolor: "action.hover",
+                                  color: "error.main",
+                                  textTransform: "none",
+                                  fontWeight: 600,
+                                  fontSize: "0.82rem",
+                                  borderRadius: 2,
+                                  px: 1.8,
+                                  py: 0.6,
+                                  "&:hover": { bgcolor: "action.selected" },
+                                }}
+                              >
+                                {deletingId === face.id ? "Rejeitando..." : "Rejeitar"}
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <IconButton
+                                size="small"
+                                onClick={() => handleStartEdit(face)}
+                                sx={{
+                                  bgcolor: "action.hover",
+                                  color: "text.primary",
+                                  borderRadius: 2,
+                                  p: 0.8,
+                                  "&:hover": { color: "primary.main", bgcolor: "action.selected" },
+                                }}
+                              >
+                                <Edit fontSize="small" />
+                              </IconButton>
+                              <IconButton
+                                size="small"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    open: true,
+                                    id: face.id,
+                                    name: face.name,
+                                    isRejection: false,
+                                  })
+                                }
+                                sx={{
+                                  bgcolor: "action.hover",
+                                  color: "error.main",
+                                  borderRadius: 2,
+                                  p: 0.8,
+                                  "&:hover": { bgcolor: "action.selected" },
+                                }}
+                              >
+                                <Delete fontSize="small" />
+                              </IconButton>
+                            </>
+                          )}
+                        </Stack>
                       </Stack>
-                    </Stack>
-                  </Paper>
+                    </Paper>
+                  </Fade>
                 ))}
               </Stack>
             )}
@@ -613,35 +615,74 @@ export default function PersonDatabaseDrawer({
       <Dialog
         open={Boolean(editingFace)}
         onClose={() => !savingEdit && setEditingFace(null)}
-        maxWidth="xs"
+        maxWidth="sm"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3.5, p: 1 } }}
+        PaperProps={{
+          elevation: 0,
+          sx: {
+            borderRadius: 3.5,
+            p: 1.5,
+            boxShadow: "0 10px 40px rgba(0,0,0,0.12)",
+          },
+        }}
       >
-        <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>Editar Cadastro</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2.5} alignItems="center" sx={{ mt: 1 }}>
-            {editError && <Alert severity="error" sx={{ width: "100%" }}>{editError}</Alert>}
+        <DialogTitle
+          sx={{
+            fontWeight: 800,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            px: 2,
+            pt: 1,
+            pb: 1.5,
+            color: "primary.main",
+          }}
+        >
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <Edit color="primary" />
+            <Typography variant="h6" fontWeight={800} color="primary.main">
+              Editar Cadastro
+            </Typography>
+          </Stack>
+          <IconButton size="small" onClick={() => !savingEdit && setEditingFace(null)} sx={{ color: "text.secondary" }}>
+            <Close fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent sx={{ px: 2, pt: 1, pb: 2 }}>
+          <Stack spacing={3} alignItems="center">
+            {editError && <Alert severity="error" sx={{ width: "100%", borderRadius: 2 }}>{editError}</Alert>}
 
             <Box sx={{ position: "relative" }}>
               <Avatar
                 src={editImage}
                 alt="Foto principal"
-                sx={{ width: 90, height: 90, border: 2, borderColor: "primary.main" }}
-              />
-              <IconButton
-                size="small"
-                onClick={() => fileInputRef.current?.click()}
                 sx={{
-                  position: "absolute",
-                  bottom: -4,
-                  right: -4,
-                  bgcolor: "primary.main",
-                  color: "white",
-                  "&:hover": { bgcolor: "primary.dark" },
+                  width: 96,
+                  height: 96,
+                  borderRadius: 3,
+                  border: 2,
+                  borderColor: "primary.main",
+                  boxShadow: "0 4px 14px rgba(0,0,0,0.1)",
                 }}
-              >
-                <PhotoCamera sx={{ fontSize: 18 }} />
-              </IconButton>
+              />
+              <Tooltip title="Alterar foto principal">
+                <IconButton
+                  size="small"
+                  onClick={() => fileInputRef.current?.click()}
+                  sx={{
+                    position: "absolute",
+                    bottom: -6,
+                    right: -6,
+                    bgcolor: "primary.main",
+                    color: "white",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+                    "&:hover": { bgcolor: "primary.dark" },
+                  }}
+                >
+                  <PhotoCamera sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -660,21 +701,51 @@ export default function PersonDatabaseDrawer({
               required
             />
 
-            <Box sx={{ width: "100%" }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+            <Box sx={{ width: "100%", bgcolor: "action.hover", p: 2, borderRadius: 2.5 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
                 <Typography variant="caption" fontWeight={700} color="text.secondary">
                   FOTOS COMPLEMENTARES ({editExtraPhotos.length})
                 </Typography>
-                <Stack direction="row" spacing={0.5}>
+                <Stack direction="row" spacing={1}>
                   <Tooltip title="Tirar foto complementar pela webcam">
-                    <IconButton size="small" onClick={() => startEditCamera("extra")}>
-                      <PhotoCamera fontSize="small" />
-                    </IconButton>
+                    <Button
+                      size="small"
+                      startIcon={<PhotoCamera sx={{ fontSize: "16px !important" }} />}
+                      onClick={() => startEditCamera("extra")}
+                      sx={{
+                        textTransform: "none",
+                        fontWeight: 600,
+                        fontSize: "0.78rem",
+                        bgcolor: "background.paper",
+                        color: "text.primary",
+                        borderRadius: 1.5,
+                        px: 1.2,
+                        py: 0.4,
+                        "&:hover": { bgcolor: "action.selected" },
+                      }}
+                    >
+                      Webcam
+                    </Button>
                   </Tooltip>
                   <Tooltip title="Carregar fotos complementares do computador">
-                    <IconButton size="small" onClick={() => extraPhotosInputRef.current?.click()}>
-                      <AddPhotoAlternate fontSize="small" />
-                    </IconButton>
+                    <Button
+                      size="small"
+                      startIcon={<AddPhotoAlternate sx={{ fontSize: "16px !important" }} />}
+                      onClick={() => extraPhotosInputRef.current?.click()}
+                      sx={{
+                        textTransform: "none",
+                        fontWeight: 600,
+                        fontSize: "0.78rem",
+                        bgcolor: "background.paper",
+                        color: "text.primary",
+                        borderRadius: 1.5,
+                        px: 1.2,
+                        py: 0.4,
+                        "&:hover": { bgcolor: "action.selected" },
+                      }}
+                    >
+                      Upload
+                    </Button>
                   </Tooltip>
                 </Stack>
                 <input
@@ -687,15 +758,25 @@ export default function PersonDatabaseDrawer({
                 />
               </Stack>
 
-              {editExtraPhotos.length > 0 && (
-                <Stack direction="row" spacing={1} sx={{ overflowX: "auto", py: 0.5 }}>
+              {editExtraPhotos.length === 0 ? (
+                <Typography variant="caption" color="text.secondary" textAlign="center" sx={{ display: "block", py: 1 }}>
+                  Nenhuma foto complementar cadastrada.
+                </Typography>
+              ) : (
+                <Stack direction="row" spacing={1.2} sx={{ overflowX: "auto", py: 0.5 }}>
                   {editExtraPhotos.map((photo, idx) => (
                     <Box key={idx} sx={{ position: "relative", flexShrink: 0 }}>
                       <Box
                         component="img"
                         src={photo}
                         alt={`Extra ${idx + 1}`}
-                        sx={{ width: 50, height: 50, borderRadius: 1.5, objectFit: "cover" }}
+                        sx={{
+                          width: 54,
+                          height: 54,
+                          borderRadius: 2,
+                          objectFit: "cover",
+                          boxShadow: "0 2px 6px rgba(0,0,0,0.08)",
+                        }}
                       />
                       <IconButton
                         size="small"
@@ -719,11 +800,20 @@ export default function PersonDatabaseDrawer({
             </Box>
           </Stack>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+
+        <DialogActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: "flex-end", gap: 1 }}>
           <Button
             onClick={() => setEditingFace(null)}
             disabled={savingEdit}
-            sx={{ bgcolor: "action.hover", color: "text.primary", borderRadius: 2, textTransform: "none" }}
+            sx={{
+              bgcolor: "action.hover",
+              color: "text.primary",
+              borderRadius: 2,
+              px: 2.5,
+              fontWeight: 600,
+              textTransform: "none",
+              "&:hover": { bgcolor: "action.selected" },
+            }}
           >
             Cancelar
           </Button>
@@ -731,7 +821,13 @@ export default function PersonDatabaseDrawer({
             onClick={handleSaveEdit}
             variant="contained"
             disabled={savingEdit}
-            sx={{ borderRadius: 2, textTransform: "none", fontWeight: 600 }}
+            disableElevation
+            sx={{
+              borderRadius: 2,
+              px: 3,
+              fontWeight: 600,
+              textTransform: "none",
+            }}
           >
             {savingEdit ? "Salvando e Recalculando..." : "Salvar Alterações"}
           </Button>
