@@ -78,6 +78,8 @@ export default function CameraCapture({
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [lightingLevel, setLightingLevel] = useState<"ok" | "low" | "high" | null>(null);
+  const [autoScanEnabled, setAutoScanEnabled] = useState(true);
+  const lastAutoScanRef = useRef<number>(0);
 
   const isMirrored = facingMode === "user" && !uploadPreviewUrl;
 
@@ -168,7 +170,6 @@ export default function CameraCapture({
 
   useEffect(() => {
     if (faceResults.length === 0 && !scanning && uploadPreviewUrl) {
-      setUploadPreviewUrl(null);
     }
   }, [faceResults, scanning, uploadPreviewUrl]);
 
@@ -188,6 +189,14 @@ export default function CameraCapture({
           const box = await onDetectFaceLive(videoRef.current);
           if (isSubscribed) {
             setLiveFaceBox(box);
+
+            if (box && autoScanEnabled && !scanning && !uploadPreviewUrl && faceResults.length === 0) {
+              const now = Date.now();
+              if (now - lastAutoScanRef.current > 1200) {
+                lastAutoScanRef.current = now;
+                capture();
+              }
+            }
           }
         } catch {
         } finally {

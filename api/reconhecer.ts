@@ -34,10 +34,10 @@ export default async function handler(req: any, res: any) {
     const snapshot = await db
       .collection("faces")
       .where("status", "==", "aprovado")
-      .select("name", "descriptors", "descriptor")
+      .select("name", "photoDataUrl", "descriptors", "descriptor")
       .get();
 
-    let bestMatch: { name: string; distance: number } | null = null;
+    let bestMatch: { name: string; photoDataUrl?: string; distance: number } | null = null;
 
     snapshot.forEach((doc) => {
       const data = doc.data();
@@ -51,7 +51,11 @@ export default async function handler(req: any, res: any) {
         if (candidate.length !== 128) continue;
         const distance = euclideanDistance(descriptor, candidate);
         if (distance <= FACE_MATCH_DISTANCE_THRESHOLD && (!bestMatch || distance < bestMatch.distance)) {
-          bestMatch = { name: String(data.name), distance };
+          bestMatch = {
+            name: String(data.name),
+            photoDataUrl: typeof data.photoDataUrl === "string" ? data.photoDataUrl : undefined,
+            distance,
+          };
         }
       }
     });
@@ -63,6 +67,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       matched: true,
       name: bestMatch.name,
+      photoDataUrl: bestMatch.photoDataUrl,
       distance: bestMatch.distance,
       confidence: distanceToConfidence(bestMatch.distance),
     });

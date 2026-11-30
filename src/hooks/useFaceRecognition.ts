@@ -212,8 +212,8 @@ export function useFaceRecognition() {
               person: {
                 id: "remote",
                 name: data.name,
-                photoDataUrl: "",
-                createdAt: new Date().toISOString(),
+                imageSrc: typeof data.photoDataUrl === "string" ? data.photoDataUrl : "",
+                registeredAt: new Date().toISOString(),
               },
               distance: typeof data.distance === "number" ? data.distance : null,
               box: { x, y, width, height },

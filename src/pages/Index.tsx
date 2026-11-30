@@ -75,6 +75,7 @@ export default function Index() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [statusListOpen, setStatusListOpen] = useState(false);
+  const [registerModalOpen, setRegisterModalOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const handleMultiCapture = useCallback(
@@ -416,6 +417,8 @@ export default function Index() {
           onCapture={handleMultiCapture}
           onReset={reset}
           activeTab={state}
+          faceResults={faceResults}
+          onDetectFaceLive={detectLiveFace}
         />
 
         {knownFaces.length > 0 && (
@@ -425,31 +428,45 @@ export default function Index() {
                 key={idx}
                 elevation={0}
                 sx={{
-                  p: 2.5,
-                  borderRadius: 3,
-                  boxShadow: "0 4px 20px rgba(0, 0, 0, 0.05)",
+                  p: 2.2,
+                  borderRadius: 3.5,
+                  boxShadow: "0 6px 24px rgba(0, 0, 0, 0.06)",
                   bgcolor: "background.paper",
+                  border: 1,
+                  borderColor: "divider",
                 }}
               >
-                <Stack direction="row" spacing={2.5} alignItems="center">
+                <Stack direction="row" spacing={2.2} alignItems="center">
                   <Avatar
+                    src={result.person?.imageSrc || undefined}
+                    alt={result.person?.name}
                     sx={{
+                      width: 58,
+                      height: 58,
+                      borderRadius: 2.5,
+                      boxShadow: "0 2px 8px rgba(0,0,0,0.1)",
+                      border: 2,
+                      borderColor: "primary.main",
                       bgcolor: "primary.main",
-                      width: 52,
-                      height: 52,
+                      color: "white",
                     }}
                   >
                     <CheckCircle sx={{ fontSize: 32 }} />
                   </Avatar>
                   <Box sx={{ flex: 1 }}>
-                    <Typography variant="overline" color="primary.main" fontWeight="bold">
-                      Identificado com Sucesso
-                    </Typography>
-                    <Typography variant="h6" fontWeight="bold">
+                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.3 }}>
+                      <Chip
+                        label="Identificado com Sucesso"
+                        color="success"
+                        size="small"
+                        sx={{ fontWeight: 700, height: 22, fontSize: "0.72rem" }}
+                      />
+                    </Stack>
+                    <Typography variant="h6" fontWeight={800} sx={{ lineHeight: 1.25 }}>
                       {result.person?.name}
                     </Typography>
                     {result.distance !== null && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.3 }}>
                         Índice de proximidade biométrica: {(result.distance).toFixed(3)}
                       </Typography>
                     )}
@@ -460,41 +477,51 @@ export default function Index() {
           </Stack>
         )}
 
-        {unknownFaces.length > 0 && state === "camera" && (
+        {unknownFaces.length > 0 && (
           <Card
             elevation={0}
             sx={{
               mt: 3,
-              p: 2.5,
-              borderRadius: 3,
-              boxShadow: "0 4px 20px rgba(0, 0, 0, 0.05)",
+              p: 2.2,
+              borderRadius: 3.5,
+              boxShadow: "0 6px 24px rgba(0, 0, 0, 0.06)",
               bgcolor: "background.paper",
+              border: 1,
+              borderColor: "divider",
             }}
           >
-            <Stack direction="row" spacing={2.5} alignItems="center">
+            <Stack direction="row" spacing={2.2} alignItems="center">
               <Avatar
                 sx={{
                   bgcolor: "error.main",
-                  width: 52,
-                  height: 52,
+                  color: "white",
+                  width: 58,
+                  height: 58,
+                  borderRadius: 2.5,
+                  boxShadow: "0 2px 8px rgba(0,0,0,0.1)",
                 }}
               >
                 <PersonOff sx={{ fontSize: 32 }} />
               </Avatar>
               <Box sx={{ flex: 1 }}>
-                <Typography variant="overline" color="error.main" fontWeight="bold">
-                  Não Reconhecido
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Rosto não encontrado na base institucional de dados ativos.
+                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.3 }}>
+                  <Chip
+                    label="Não Reconhecido"
+                    color="error"
+                    size="small"
+                    sx={{ fontWeight: 700, height: 22, fontSize: "0.72rem" }}
+                  />
+                </Stack>
+                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                  Rosto não encontrado na base de dados ativa.
                 </Typography>
               </Box>
               <Button
                 variant="contained"
                 color="primary"
                 startIcon={<PersonAdd />}
-                onClick={() => setState("register")}
-                sx={{ borderRadius: 2, textTransform: "none", fontWeight: 600 }}
+                onClick={() => setRegisterModalOpen(true)}
+                sx={{ borderRadius: 2, textTransform: "none", fontWeight: 700, px: 2.5 }}
               >
                 Solicitar Cadastro
               </Button>
@@ -522,11 +549,15 @@ export default function Index() {
           </Paper>
         )}
 
-        {state === "register" && capturedImage && (
+        {capturedImage && (
           <QuickRegister
+            open={registerModalOpen}
             capturedImage={capturedImage}
-            onRegister={handleRegister}
-            onCancel={() => setState("camera")}
+            onRegister={async (payload) => {
+              await handleRegister(payload);
+              setRegisterModalOpen(false);
+            }}
+            onCancel={() => setRegisterModalOpen(false)}
           />
         )}
       </Container>

@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import {
-  Card,
-  CardHeader,
-  CardContent,
-  CardActions,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   TextField,
   Button,
   Box,
@@ -12,20 +12,17 @@ import {
   IconButton,
   Stack,
   Alert,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Checkbox,
   FormControlLabel,
+  Tooltip,
 } from "@mui/material";
 import {
   PersonAdd,
-  UploadFile,
   Close,
   PhotoCamera,
-  Refresh,
+  AddPhotoAlternate,
 } from "@mui/icons-material";
+import { compressImageToDataUrl } from "@/lib/imageCompression";
 
 export interface RegisterPayload {
   name: string;
@@ -34,33 +31,14 @@ export interface RegisterPayload {
 }
 
 interface QuickRegisterProps {
+  open: boolean;
   capturedImage: string;
   onRegister: (payload: RegisterPayload) => void;
   onCancel: () => void;
 }
 
-const ACCEPTED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-
-function isAllowedImageFile(file: File): boolean {
-  const mime = file.type.toLowerCase();
-  if (mime && ACCEPTED_MIME_TYPES.has(mime)) return true;
-  const name = file.name.toLowerCase();
-  return /\.(jpe?g|png|webp)$/.test(name);
-}
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Formato inválido de arquivo"));
-    };
-    reader.onerror = () => reject(reader.error || new Error("Erro na leitura"));
-    reader.readAsDataURL(file);
-  });
-}
-
 export default function QuickRegister({
+  open,
   capturedImage,
   onRegister,
   onCancel,
@@ -68,7 +46,6 @@ export default function QuickRegister({
   const [name, setName] = useState("");
   const [additionalPhotos, setAdditionalPhotos] = useState<string[]>([]);
   const [lgpdAccepted, setLgpdAccepted] = useState(false);
-  const [uploadError, setUploadError] = useState("");
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -76,49 +53,12 @@ export default function QuickRegister({
   const streamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
-    if (cameraModalOpen) {
-      navigator.mediaDevices
-        ?.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } })
-        .then((stream) => {
-          streamRef.current = stream;
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-          }
-        })
-        .catch(() => {
-          setUploadError("Não foi possível acessar a câmera para fotos adicionais.");
-          setCameraModalOpen(false);
-        });
-    } else {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+    if (open) {
+      setName("");
+      setAdditionalPhotos([]);
+      setLgpdAccepted(false);
     }
-    return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-      }
-    };
-  }, [cameraModalOpen]);
-
-  const captureFromModal = () => {
-    if (videoRef.current) {
-      const video = videoRef.current;
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 640;
-      canvas.height = video.videoHeight || 480;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.translate(canvas.width, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
-        setAdditionalPhotos((prev) => [...prev, dataUrl]);
-        setCameraModalOpen(false);
-      }
-    }
-  };
+  }, [open]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,22 +71,56 @@ export default function QuickRegister({
     }
   };
 
-  const handleAdditionalPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    e.target.value = "";
-    setUploadError("");
-
-    if (files && files.length > 0) {
-      const validFiles = Array.from(files).filter(isAllowedImageFile);
-      if (validFiles.length !== files.length) {
-        setUploadError("Alguns arquivos foram ignorados. Use apenas JPG, PNG ou WEBP.");
+  const startCamera = async () => {
+    setCameraModalOpen(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
       }
+    } catch {
+      setCameraModalOpen(false);
+    }
+  };
 
-      try {
-        const dataUrls = await Promise.all(validFiles.map(readFileAsDataUrl));
-        setAdditionalPhotos((prev) => [...prev, ...dataUrls]);
-      } catch {
-        setUploadError("Ocorreu um erro ao carregar uma ou mais imagens.");
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraModalOpen(false);
+  };
+
+  const capturePhoto = async () => {
+    if (!videoRef.current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = videoRef.current.videoWidth || 640;
+    canvas.height = videoRef.current.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(videoRef.current, 0, 0);
+    const rawData = canvas.toDataURL("image/jpeg", 0.9);
+    const compressed = await compressImageToDataUrl(rawData);
+    setAdditionalPhotos((prev) => [...prev, compressed]);
+    stopCamera();
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files) {
+      for (let i = 0; i < files.length; i++) {
+        const reader = new FileReader();
+        reader.onload = async () => {
+          if (typeof reader.result === "string") {
+            const comp = await compressImageToDataUrl(reader.result);
+            setAdditionalPhotos((prev) => [...prev, comp]);
+          }
+        };
+        reader.readAsDataURL(files[i]);
       }
     }
   };
@@ -156,150 +130,146 @@ export default function QuickRegister({
   };
 
   return (
-    <Card elevation={0} sx={{ maxWidth: 480, mx: "auto", borderRadius: 3, border: 1, borderColor: "divider" }}>
-      <CardHeader
-        avatar={
-          <Avatar sx={{ bgcolor: "primary.main" }}>
-            <PersonAdd />
-          </Avatar>
-        }
-        title={<Typography variant="h6">Novo Cadastro Facial</Typography>}
-      />
-
-      <CardContent>
-        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", mb: 3 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ mb: 1, fontWeight: "bold" }}>
-            FOTO PRINCIPAL
-          </Typography>
-          <Box
-            component="img"
-            src={capturedImage}
-            alt="Captura principal"
+    <>
+      <Dialog
+        open={open}
+        onClose={onCancel}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{
+          elevation: 0,
+          sx: {
+            borderRadius: 3.5,
+            p: 1.5,
+            boxShadow: "0 10px 40px rgba(0, 0, 0, 0.12)",
+          },
+        }}
+      >
+        <form onSubmit={handleSubmit}>
+          <DialogTitle
             sx={{
-              width: 120,
-              height: 120,
-              borderRadius: 2,
-              objectFit: "cover",
-              border: 2,
-              borderColor: "primary.main",
+              fontWeight: 800,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              px: 2,
+              pt: 1,
+              pb: 1,
+              color: "primary.main",
             }}
-          />
-        </Box>
-
-        <Box component="form" onSubmit={handleSubmit}>
-          <TextField
-            fullWidth
-            required
-            label="Nome Completo"
-            variant="outlined"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Digite o nome..."
-            autoFocus
-            sx={{ mb: 2 }}
-          />
-
-          <Box sx={{ mb: 3 }}>
-            <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: "bold" }}>
-              Fotos Complementares (Opcional)
-            </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
-              Tire fotos pela câmera ou envie arquivos de outros ângulos para calibrar o reconhecimento.
-            </Typography>
-
-            <Stack direction="row" spacing={1.5}>
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<PhotoCamera />}
-                onClick={() => setCameraModalOpen(true)}
-                fullWidth
-                sx={{ borderRadius: 2, textTransform: "none", fontWeight: 600 }}
-              >
-                Tirar Foto
-              </Button>
-
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<UploadFile />}
-                onClick={() => fileInputRef.current?.click()}
-                fullWidth
-                sx={{ borderRadius: 2, textTransform: "none", fontWeight: 600 }}
-              >
-                Enviar Fotos
-              </Button>
-            </Stack>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              hidden
-              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-              multiple
-              onChange={(e) => void handleAdditionalPhotos(e)}
-            />
-
-            {uploadError && (
-              <Alert severity="warning" sx={{ mt: 1 }}>
-                {uploadError}
-              </Alert>
-            )}
-
-            {additionalPhotos.length > 0 && (
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 2 }}>
-                {additionalPhotos.map((photo, index) => (
-                  <Box key={index} sx={{ position: "relative" }}>
-                    <Box
-                      component="img"
-                      src={photo}
-                      alt={`Foto extra ${index + 1}`}
-                      sx={{
-                        width: 56,
-                        height: 56,
-                        borderRadius: 1.5,
-                        objectFit: "cover",
-                        border: 1,
-                        borderColor: "divider",
-                      }}
-                    />
-                    <IconButton
-                      size="small"
-                      onClick={() => removePhoto(index)}
-                      sx={{
-                        position: "absolute",
-                        top: -8,
-                        right: -8,
-                        bgcolor: "error.main",
-                        color: "white",
-                        p: 0.3,
-                        "&:hover": { bgcolor: "error.dark" },
-                      }}
-                    >
-                      <Close sx={{ fontSize: 14 }} />
-                    </IconButton>
-                  </Box>
-                ))}
-              </Stack>
-            )}
-          </Box>
-
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={lgpdAccepted}
-                onChange={(e) => setLgpdAccepted(e.target.checked)}
-                color="primary"
-              />
-            }
-            label={
-              <Typography variant="caption" color="text.secondary">
-                Autorizo o armazenamento da minha imagem e vetor facial para fins de demonstração acadêmica.
+          >
+            <Stack direction="row" alignItems="center" spacing={1}>
+              <PersonAdd color="primary" />
+              <Typography variant="h6" fontWeight={800} color="primary.main">
+                Solicitar Cadastro
               </Typography>
-            }
-          />
+            </Stack>
+            <IconButton size="small" onClick={onCancel} sx={{ color: "text.secondary" }}>
+              <Close fontSize="small" />
+            </IconButton>
+          </DialogTitle>
 
-          <CardActions sx={{ p: 0, justifyContent: "flex-end", gap: 1 }}>
+          <DialogContent sx={{ px: 2, pt: 1, pb: 2 }}>
+            <Stack spacing={2.5} alignItems="center">
+              <Avatar
+                src={capturedImage}
+                alt="Foto capturada"
+                sx={{
+                  width: 88,
+                  height: 88,
+                  border: 2,
+                  borderColor: "primary.main",
+                  boxShadow: "0 4px 14px rgba(0,0,0,0.08)",
+                }}
+              />
+
+              <TextField
+                label="Nome Completo"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ex: Maria da Silva"
+                fullWidth
+                size="small"
+                required
+                autoFocus
+              />
+
+              <Box sx={{ width: "100%" }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                  <Typography variant="caption" fontWeight={700} color="text.secondary">
+                    FOTOS COMPLEMENTARES ({additionalPhotos.length})
+                  </Typography>
+                  <Stack direction="row" spacing={0.5}>
+                    <Tooltip title="Tirar foto complementar pela webcam">
+                      <IconButton size="small" onClick={startCamera}>
+                        <PhotoCamera fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Adicionar fotos do computador">
+                      <IconButton size="small" onClick={() => fileInputRef.current?.click()}>
+                        <AddPhotoAlternate fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    hidden
+                    multiple
+                    accept="image/*"
+                    onChange={handleFileUpload}
+                  />
+                </Stack>
+
+                {additionalPhotos.length > 0 && (
+                  <Stack direction="row" spacing={1} sx={{ overflowX: "auto", py: 0.5 }}>
+                    {additionalPhotos.map((photo, idx) => (
+                      <Box key={idx} sx={{ position: "relative", flexShrink: 0 }}>
+                        <Box
+                          component="img"
+                          src={photo}
+                          alt={`Extra ${idx + 1}`}
+                          sx={{ width: 50, height: 50, borderRadius: 1.5, objectFit: "cover" }}
+                        />
+                        <IconButton
+                          size="small"
+                          onClick={() => removePhoto(idx)}
+                          sx={{
+                            position: "absolute",
+                            top: -6,
+                            right: -6,
+                            bgcolor: "error.main",
+                            color: "white",
+                            p: 0.2,
+                            "&:hover": { bgcolor: "error.dark" },
+                          }}
+                        >
+                          <Close sx={{ fontSize: 12 }} />
+                        </IconButton>
+                      </Box>
+                    ))}
+                  </Stack>
+                )}
+              </Box>
+
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={lgpdAccepted}
+                    onChange={(e) => setLgpdAccepted(e.target.checked)}
+                    color="primary"
+                  />
+                }
+                label={
+                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.35 }}>
+                    Autorizo o armazenamento da minha imagem e vetor facial para fins estritamente acadêmicos (LGPD).
+                  </Typography>
+                }
+              />
+            </Stack>
+          </DialogContent>
+
+          <DialogActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: "flex-end" }}>
             <Button
               onClick={onCancel}
               sx={{
@@ -317,7 +287,6 @@ export default function QuickRegister({
             <Button
               type="submit"
               variant="contained"
-              color="primary"
               disabled={!name.trim() || !lgpdAccepted}
               disableElevation
               sx={{
@@ -327,67 +296,33 @@ export default function QuickRegister({
                 textTransform: "none",
               }}
             >
-              Concluir Cadastro
+              Enviar Solicitação
             </Button>
-          </CardActions>
-        </Box>
-      </CardContent>
+          </DialogActions>
+        </form>
+      </Dialog>
 
-      <Dialog open={cameraModalOpen} onClose={() => setCameraModalOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: "bold", pb: 1 }}>
-          Capturar Foto Complementar
-        </DialogTitle>
-        <DialogContent sx={{ display: "flex", flexDirection: "column", alignItems: "center", pt: 1 }}>
+      <Dialog open={cameraModalOpen} onClose={stopCamera} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>Capturar Foto Adicional</DialogTitle>
+        <DialogContent sx={{ textAlign: "center", p: 2 }}>
           <Box
-            sx={{
-              position: "relative",
-              width: "100%",
-              aspectRatio: "4/3",
-              borderRadius: 2,
-              overflow: "hidden",
-              bgcolor: "black",
-              mb: 2,
-            }}
-          >
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                transform: "scaleX(-1)",
-              }}
-            />
-          </Box>
+            component="video"
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            sx={{ width: "100%", height: 260, objectFit: "cover", borderRadius: 2, bgcolor: "black" }}
+          />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, justifyContent: "space-between" }}>
-          <Button
-            onClick={() => setCameraModalOpen(false)}
-            sx={{
-              bgcolor: "action.hover",
-              color: "text.primary",
-              borderRadius: 2,
-              textTransform: "none",
-              fontWeight: 600,
-            }}
-          >
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={stopCamera} sx={{ borderRadius: 2, textTransform: "none" }}>
             Cancelar
           </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<PhotoCamera />}
-            disableElevation
-            onClick={captureFromModal}
-            sx={{ borderRadius: 2, textTransform: "none", fontWeight: 600 }}
-          >
-            Capturar Foto
+          <Button onClick={capturePhoto} variant="contained" sx={{ borderRadius: 2, textTransform: "none" }}>
+            Capturar
           </Button>
         </DialogActions>
       </Dialog>
-    </Card>
+    </>
   );
 }
