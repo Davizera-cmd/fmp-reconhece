@@ -140,14 +140,15 @@ export default function QuickRegister({
       <Dialog
         open={open}
         onClose={onCancel}
-        maxWidth="xs"
+        maxWidth="sm"
         fullWidth
         PaperProps={{
           elevation: 0,
           sx: {
             borderRadius: 3.5,
-            p: 1.5,
-            boxShadow: "0 10px 40px rgba(0, 0, 0, 0.12)",
+            p: { xs: 1.5, sm: 2 },
+            m: { xs: 1.5, sm: 3 },
+            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.12)",
           },
         }}
       >
@@ -158,13 +159,13 @@ export default function QuickRegister({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              px: 2,
+              px: { xs: 1, sm: 2 },
               pt: 1,
-              pb: 1,
+              pb: 1.5,
               color: "primary.main",
             }}
           >
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" alignItems="center" spacing={1.2}>
               <PersonAdd color="primary" />
               <Typography variant="h6" fontWeight={800} color="primary.main">
                 Solicitar Cadastro
@@ -175,17 +176,18 @@ export default function QuickRegister({
             </IconButton>
           </DialogTitle>
 
-          <DialogContent sx={{ px: 2, pt: 1, pb: 2 }}>
-            <Stack spacing={2.5} alignItems="center">
+          <DialogContent sx={{ px: { xs: 1, sm: 2 }, pt: 1, pb: 2 }}>
+            <Stack spacing={3} alignItems="center">
               <Avatar
                 src={capturedImage}
                 alt="Foto capturada"
                 sx={{
-                  width: 88,
-                  height: 88,
+                  width: 96,
+                  height: 96,
+                  borderRadius: 3,
                   border: 2,
                   borderColor: "primary.main",
-                  boxShadow: "0 4px 14px rgba(0,0,0,0.08)",
+                  boxShadow: "0 4px 14px rgba(0,0,0,0.1)",
                 }}
               />
 
@@ -200,21 +202,57 @@ export default function QuickRegister({
                 autoFocus
               />
 
-              <Box sx={{ width: "100%" }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+              <Box sx={{ width: "100%", bgcolor: "action.hover", p: 2, borderRadius: 2.5 }}>
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  justifyContent="space-between"
+                  alignItems={{ xs: "flex-start", sm: "center" }}
+                  spacing={1}
+                  sx={{ mb: 1.5 }}
+                >
                   <Typography variant="caption" fontWeight={700} color="text.secondary">
                     FOTOS COMPLEMENTARES ({additionalPhotos.length})
                   </Typography>
-                  <Stack direction="row" spacing={0.5}>
+                  <Stack direction="row" spacing={1}>
                     <Tooltip title="Tirar foto complementar pela webcam">
-                      <IconButton size="small" onClick={startCamera}>
-                        <PhotoCamera fontSize="small" />
-                      </IconButton>
+                      <Button
+                        size="small"
+                        startIcon={<PhotoCamera sx={{ fontSize: "16px !important" }} />}
+                        onClick={startCamera}
+                        sx={{
+                          textTransform: "none",
+                          fontWeight: 600,
+                          fontSize: "0.78rem",
+                          bgcolor: "background.paper",
+                          color: "text.primary",
+                          borderRadius: 1.5,
+                          px: 1.2,
+                          py: 0.4,
+                          "&:hover": { bgcolor: "action.selected" },
+                        }}
+                      >
+                        Webcam
+                      </Button>
                     </Tooltip>
                     <Tooltip title="Adicionar fotos do computador">
-                      <IconButton size="small" onClick={() => fileInputRef.current?.click()}>
-                        <AddPhotoAlternate fontSize="small" />
-                      </IconButton>
+                      <Button
+                        size="small"
+                        startIcon={<AddPhotoAlternate sx={{ fontSize: "16px !important" }} />}
+                        onClick={() => fileInputRef.current?.click()}
+                        sx={{
+                          textTransform: "none",
+                          fontWeight: 600,
+                          fontSize: "0.78rem",
+                          bgcolor: "background.paper",
+                          color: "text.primary",
+                          borderRadius: 1.5,
+                          px: 1.2,
+                          py: 0.4,
+                          "&:hover": { bgcolor: "action.selected" },
+                        }}
+                      >
+                        Upload
+                      </Button>
                     </Tooltip>
                   </Stack>
                   <input
@@ -227,15 +265,25 @@ export default function QuickRegister({
                   />
                 </Stack>
 
-                {additionalPhotos.length > 0 && (
-                  <Stack direction="row" spacing={1} sx={{ overflowX: "auto", py: 0.5 }}>
+                {additionalPhotos.length === 0 ? (
+                  <Typography variant="caption" color="text.secondary" textAlign="center" sx={{ display: "block", py: 1 }}>
+                    Nenhuma foto complementar adicionada.
+                  </Typography>
+                ) : (
+                  <Stack direction="row" spacing={1.2} sx={{ overflowX: "auto", py: 0.5 }}>
                     {additionalPhotos.map((photo, idx) => (
                       <Box key={idx} sx={{ position: "relative", flexShrink: 0 }}>
                         <Box
                           component="img"
                           src={photo}
                           alt={`Extra ${idx + 1}`}
-                          sx={{ width: 50, height: 50, borderRadius: 1.5, objectFit: "cover" }}
+                          sx={{
+                            width: 54,
+                            height: 54,
+                            borderRadius: 2,
+                            objectFit: "cover",
+                            boxShadow: "0 2px 6px rgba(0,0,0,0.08)",
+                          }}
                         />
                         <IconButton
                           size="small"
@@ -267,7 +315,7 @@ export default function QuickRegister({
                   />
                 }
                 label={
-                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.35 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.45 }}>
                     Autorizo o armazenamento da minha imagem e vetor facial para fins estritamente acadêmicos (LGPD).
                   </Typography>
                 }
@@ -275,7 +323,7 @@ export default function QuickRegister({
             </Stack>
           </DialogContent>
 
-          <DialogActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: "flex-end" }}>
+          <DialogActions sx={{ px: { xs: 1, sm: 2 }, pb: 1.5, pt: 0, justifyContent: "flex-end", gap: 1 }}>
             <Button
               onClick={onCancel}
               disabled={submitting}

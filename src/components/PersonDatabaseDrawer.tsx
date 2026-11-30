@@ -765,8 +765,9 @@ export default function PersonDatabaseDrawer({
           elevation: 0,
           sx: {
             borderRadius: 3.5,
-            p: 1.5,
-            boxShadow: "0 10px 40px rgba(0,0,0,0.12)",
+            p: { xs: 1.5, sm: 2 },
+            m: { xs: 1.5, sm: 3 },
+            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.12)",
           },
         }}
       >
@@ -776,13 +777,13 @@ export default function PersonDatabaseDrawer({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            px: 2,
+            px: { xs: 1, sm: 2 },
             pt: 1,
             pb: 1.5,
             color: "primary.main",
           }}
         >
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" alignItems="center" spacing={1.2}>
             <Edit color="primary" />
             <Typography variant="h6" fontWeight={800} color="primary.main">
               Editar Cadastro
@@ -793,7 +794,7 @@ export default function PersonDatabaseDrawer({
           </IconButton>
         </DialogTitle>
 
-        <DialogContent sx={{ px: 2, pt: 1, pb: 2 }}>
+        <DialogContent sx={{ px: { xs: 1, sm: 2 }, pt: 1, pb: 2 }}>
           <Stack spacing={3} alignItems="center">
             {editError && <Alert severity="error" sx={{ width: "100%", borderRadius: 2 }}>{editError}</Alert>}
 
@@ -846,7 +847,13 @@ export default function PersonDatabaseDrawer({
             />
 
             <Box sx={{ width: "100%", bgcolor: "action.hover", p: 2, borderRadius: 2.5 }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                justifyContent="space-between"
+                alignItems={{ xs: "flex-start", sm: "center" }}
+                spacing={1}
+                sx={{ mb: 1.5 }}
+              >
                 <Typography variant="caption" fontWeight={700} color="text.secondary">
                   FOTOS COMPLEMENTARES ({editExtraPhotos.length})
                 </Typography>
@@ -945,7 +952,7 @@ export default function PersonDatabaseDrawer({
           </Stack>
         </DialogContent>
 
-        <DialogActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: "flex-end", gap: 1 }}>
+        <DialogActions sx={{ px: { xs: 1, sm: 2 }, pb: 1.5, pt: 0, justifyContent: "flex-end", gap: 1 }}>
           <Button
             onClick={() => setEditingFace(null)}
             disabled={savingEdit}

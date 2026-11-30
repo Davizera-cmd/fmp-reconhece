@@ -630,7 +630,7 @@ export default function Index() {
         }}
       >
         <Typography variant="caption" color="text.secondary">
-          Faculdade Municipal de Palhoça - Sistema Institucional de Reconhecimento Facial
+          Faculdade Municipal de Palhoça - Sistema de Reconhecimento Facial
         </Typography>
         <Button
           size="small"
