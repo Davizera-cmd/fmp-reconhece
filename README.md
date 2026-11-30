@@ -1,4 +1,4 @@
-# FMP Reconhece — Sistema de Reconhecimento Facial
+# FMP Reconhece - Sistema de Reconhecimento Facial
 
 Sistema acadêmico de reconhecimento e identificação facial desenvolvido com a identidade visual e padrão institucional da **Faculdade Municipal de Palhoça (FMP)**.
 
