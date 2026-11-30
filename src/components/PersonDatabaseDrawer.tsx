@@ -306,19 +306,60 @@ export default function PersonDatabaseDrawer({
           <Tabs
             value={tabIndex}
             onChange={(_, val) => setTabIndex(val)}
-            sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}
+            sx={{
+              borderBottom: 1,
+              borderColor: "divider",
+              mb: 2.5,
+              "& .MuiTabs-indicator": { height: 2.5, borderRadius: 1 },
+            }}
           >
             <Tab
               label={
-                <Badge badgeContent={pendingFaces.length} color="warning" sx={{ "& .MuiBadge-badge": { right: -12, top: 10 } }}>
-                  Solicitações Pendentes
-                </Badge>
+                <Stack direction="row" alignItems="center" spacing={1}>
+                  <span>Pendentes</span>
+                  {pendingFaces.length > 0 && (
+                    <Box
+                      component="span"
+                      sx={{
+                        bgcolor: "warning.main",
+                        color: "warning.contrastText",
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        px: 0.9,
+                        py: 0.1,
+                        borderRadius: "10px",
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {pendingFaces.length}
+                    </Box>
+                  )}
+                </Stack>
               }
-              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.9rem" }}
+              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.92rem", px: 1 }}
             />
             <Tab
-              label={`Aprovados (${approvedFaces.length})`}
-              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.9rem" }}
+              label={
+                <Stack direction="row" alignItems="center" spacing={1}>
+                  <span>Aprovados</span>
+                  <Box
+                    component="span"
+                    sx={{
+                      bgcolor: "action.hover",
+                      color: "text.secondary",
+                      fontSize: "0.75rem",
+                      fontWeight: 700,
+                      px: 0.9,
+                      py: 0.1,
+                      borderRadius: "10px",
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {approvedFaces.length}
+                  </Box>
+                </Stack>
+              }
+              sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.92rem", px: 1 }}
             />
           </Tabs>
 
@@ -386,115 +427,142 @@ export default function PersonDatabaseDrawer({
             ) : (
               <Stack spacing={1.5}>
                 {filteredAndSorted.map((face) => (
-                  <Card
+                  <Paper
                     key={face.id}
                     elevation={0}
                     sx={{
+                      p: 1.8,
                       borderRadius: 3,
+                      bgcolor: "background.paper",
                       border: 1,
                       borderColor: "divider",
-                      transition: "box-shadow 0.2s ease",
-                      "&:hover": { boxShadow: "0 4px 16px rgba(0,0,0,0.06)" },
+                      transition: "all 0.2s ease",
+                      "&:hover": {
+                        borderColor: "primary.light",
+                        boxShadow: "0 6px 20px rgba(0, 0, 0, 0.04)",
+                      },
                     }}
                   >
-                    <CardContent sx={{ p: 2, "&:last-child": { pb: 2 } }}>
-                      <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between">
-                        <Stack
-                          direction="row"
-                          spacing={1.8}
-                          alignItems="center"
-                          sx={{ cursor: "pointer", flex: 1, minWidth: 0 }}
-                          onClick={() => handleOpenInspector(face)}
-                        >
-                          <Badge
-                            overlap="circular"
-                            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                            badgeContent={
-                              <Tooltip title="Clique para ampliar">
-                                <ZoomIn sx={{ fontSize: 16, bgcolor: "primary.main", color: "white", borderRadius: "50%", p: 0.2 }} />
-                              </Tooltip>
-                            }
-                          >
-                            <Avatar
-                              src={face.photoDataUrl}
-                              alt={face.name}
-                              sx={{ width: 56, height: 56, borderRadius: 2 }}
-                            />
-                          </Badge>
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="subtitle2" fontWeight={700} noWrap>
-                              {face.name}
+                    <Stack direction="row" spacing={1.8} alignItems="center" justifyContent="space-between">
+                      <Stack
+                        direction="row"
+                        spacing={1.6}
+                        alignItems="center"
+                        sx={{ cursor: "pointer", flex: 1, minWidth: 0 }}
+                        onClick={() => handleOpenInspector(face)}
+                      >
+                        <Avatar
+                          src={face.photoDataUrl}
+                          alt={face.name}
+                          sx={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: 2,
+                            boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+                          }}
+                        />
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" fontWeight={700} noWrap sx={{ fontSize: "0.92rem", color: "text.primary" }}>
+                            {face.name}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: "block", fontSize: "0.75rem", mt: 0.2 }}>
+                            {formatDateBR(face.createdAt)}
+                          </Typography>
+                          {face.extraPhotos && face.extraPhotos.length > 0 && (
+                            <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600, fontSize: "0.72rem" }}>
+                              +{face.extraPhotos.length} foto(s) extra
                             </Typography>
-                            <Typography variant="caption" color="text.secondary" display="block">
-                              {formatDateBR(face.createdAt)}
-                            </Typography>
-                            {face.extraPhotos && face.extraPhotos.length > 0 && (
-                              <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 600 }}>
-                                +{face.extraPhotos.length} foto(s) de reforço
-                              </Typography>
-                            )}
-                          </Box>
-                        </Stack>
-
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          {face.status === "pendente" ? (
-                            <>
-                              <Button
-                                size="small"
-                                variant="contained"
-                                color="success"
-                                startIcon={<Check />}
-                                onClick={() => onApproveFace(face.id)}
-                                sx={{ textTransform: "none", fontWeight: 600, borderRadius: 2 }}
-                              >
-                                Aprovar
-                              </Button>
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                color="error"
-                                onClick={() =>
-                                  setConfirmDelete({
-                                    open: true,
-                                    id: face.id,
-                                    name: face.name,
-                                    isRejection: true,
-                                  })
-                                }
-                                sx={{ textTransform: "none", fontWeight: 600, borderRadius: 2 }}
-                              >
-                                Rejeitar
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <IconButton
-                                size="small"
-                                onClick={() => handleStartEdit(face)}
-                                sx={{ opacity: 0.8, "&:hover": { opacity: 1, color: "primary.main" } }}
-                              >
-                                <Edit fontSize="small" />
-                              </IconButton>
-                              <IconButton
-                                size="small"
-                                onClick={() =>
-                                  setConfirmDelete({
-                                    open: true,
-                                    id: face.id,
-                                    name: face.name,
-                                    isRejection: false,
-                                  })
-                                }
-                                sx={{ opacity: 0.8, "&:hover": { opacity: 1, color: "error.main" } }}
-                              >
-                                <Delete fontSize="small" />
-                              </IconButton>
-                            </>
                           )}
-                        </Stack>
+                        </Box>
                       </Stack>
-                    </CardContent>
-                  </Card>
+
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        {face.status === "pendente" ? (
+                          <>
+                            <Button
+                              size="small"
+                              variant="contained"
+                              disableElevation
+                              onClick={() => onApproveFace(face.id)}
+                              sx={{
+                                bgcolor: "#1e8e3e",
+                                color: "#ffffff",
+                                textTransform: "none",
+                                fontWeight: 600,
+                                fontSize: "0.82rem",
+                                borderRadius: 2,
+                                px: 2,
+                                py: 0.6,
+                                "&:hover": { bgcolor: "#137333" },
+                              }}
+                            >
+                              Aprovar
+                            </Button>
+                            <Button
+                              size="small"
+                              onClick={() =>
+                                setConfirmDelete({
+                                  open: true,
+                                  id: face.id,
+                                  name: face.name,
+                                  isRejection: true,
+                                })
+                              }
+                              sx={{
+                                bgcolor: "action.hover",
+                                color: "error.main",
+                                textTransform: "none",
+                                fontWeight: 600,
+                                fontSize: "0.82rem",
+                                borderRadius: 2,
+                                px: 1.8,
+                                py: 0.6,
+                                "&:hover": { bgcolor: "action.selected" },
+                              }}
+                            >
+                              Rejeitar
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <IconButton
+                              size="small"
+                              onClick={() => handleStartEdit(face)}
+                              sx={{
+                                bgcolor: "action.hover",
+                                color: "text.primary",
+                                borderRadius: 2,
+                                p: 0.8,
+                                "&:hover": { color: "primary.main", bgcolor: "action.selected" },
+                              }}
+                            >
+                              <Edit fontSize="small" />
+                            </IconButton>
+                            <IconButton
+                              size="small"
+                              onClick={() =>
+                                setConfirmDelete({
+                                  open: true,
+                                  id: face.id,
+                                  name: face.name,
+                                  isRejection: false,
+                                })
+                              }
+                              sx={{
+                                bgcolor: "action.hover",
+                                color: "error.main",
+                                borderRadius: 2,
+                                p: 0.8,
+                                "&:hover": { bgcolor: "action.selected" },
+                              }}
+                            >
+                              <Delete fontSize="small" />
+                            </IconButton>
+                          </>
+                        )}
+                      </Stack>
+                    </Stack>
+                  </Paper>
                 ))}
               </Stack>
             )}
