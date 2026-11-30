@@ -778,12 +778,8 @@ export default function PersonDatabaseDrawer({
         maxWidth="sm"
         fullWidth
         PaperProps={{
-          elevation: 0,
           sx: {
-            borderRadius: 3.5,
-            p: { xs: 1.5, sm: 2 },
-            m: { xs: 1.5, sm: 3 },
-            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.12)",
+            borderRadius: 3,
           },
         }}
       >
@@ -793,13 +789,10 @@ export default function PersonDatabaseDrawer({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            px: { xs: 1, sm: 2 },
-            pt: 1,
-            pb: 1.5,
             color: "primary.main",
           }}
         >
-          <Stack direction="row" alignItems="center" spacing={1.2}>
+          <Stack direction="row" alignItems="center" spacing={1}>
             <Edit color="primary" />
             <Typography variant="h6" fontWeight={800} color="primary.main">
               Editar Cadastro
@@ -810,7 +803,7 @@ export default function PersonDatabaseDrawer({
           </IconButton>
         </DialogTitle>
 
-        <DialogContent sx={{ px: { xs: 1, sm: 2 }, pt: 1, pb: 2 }}>
+        <DialogContent dividers sx={{ p: 3 }}>
           <Stack spacing={3} alignItems="center">
             {editError && <Alert severity="error" sx={{ width: "100%", borderRadius: 2 }}>{editError}</Alert>}
 
@@ -968,7 +961,7 @@ export default function PersonDatabaseDrawer({
           </Stack>
         </DialogContent>
 
-        <DialogActions sx={{ px: { xs: 1, sm: 2 }, pb: 1.5, pt: 0, justifyContent: "flex-end", gap: 1 }}>
+        <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
           <Button
             onClick={() => setEditingFace(null)}
             disabled={savingEdit}
