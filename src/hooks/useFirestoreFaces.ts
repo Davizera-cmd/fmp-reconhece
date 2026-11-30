@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
+import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import {
   FirestoreFaceRecord,
-  fetchAllFaces,
   approveFaceRecord,
   deleteFaceRecord,
   updateFaceRecordData,
@@ -13,33 +14,45 @@ export function useFirestoreFaces(enabled: boolean) {
   const [loadingFaces, setLoadingFaces] = useState(false);
   const [errorFaces, setErrorFaces] = useState<string | null>(null);
 
-  const refreshFaces = useCallback(async () => {
-    if (!enabled) return;
-    setLoadingFaces(true);
-    setErrorFaces(null);
-    try {
-      const list = await fetchAllFaces();
-      setFaces(list);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Falha ao carregar registros do Firestore.";
-      setErrorFaces(msg);
-    } finally {
-      setLoadingFaces(false);
-    }
-  }, [enabled]);
-
   useEffect(() => {
-    refreshFaces();
-  }, [refreshFaces]);
+    if (!enabled) return;
+
+    setLoadingFaces(true);
+    const q = query(collection(db, "faces"), orderBy("createdAt", "desc"));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: FirestoreFaceRecord[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            name: String(data.name ?? ""),
+            photoDataUrl: String(data.photoDataUrl ?? ""),
+            extraPhotos: Array.isArray(data.extraPhotos) ? data.extraPhotos : [],
+            descriptors: Array.isArray(data.descriptors) ? data.descriptors : [],
+            status: data.status === "aprovado" ? "aprovado" : "pendente",
+            createdAt: typeof data.createdAt === "string" ? data.createdAt : undefined,
+            lgpdAccepted: Boolean(data.lgpdAccepted),
+          };
+        });
+        setFaces(list);
+        setLoadingFaces(false);
+      },
+      (err) => {
+        setErrorFaces(err.message || "Erro no realtime do Firestore.");
+        setLoadingFaces(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [enabled]);
 
   const approveFace = async (id: string) => {
     await approveFaceRecord(id);
-    setFaces((prev) => prev.map((f) => (f.id === id ? { ...f, status: "aprovado" } : f)));
   };
 
   const deleteFace = async (id: string) => {
     await deleteFaceRecord(id);
-    setFaces((prev) => prev.filter((f) => f.id !== id));
   };
 
   const updateFace = async (
@@ -52,19 +65,6 @@ export function useFirestoreFaces(enabled: boolean) {
     }
   ) => {
     await updateFaceRecordData(id, payload);
-    setFaces((prev) =>
-      prev.map((f) =>
-        f.id === id
-          ? {
-              ...f,
-              name: payload.name,
-              photoDataUrl: payload.photoDataUrl,
-              extraPhotos: payload.extraPhotos,
-              descriptors: payload.descriptors,
-            }
-          : f
-      )
-    );
   };
 
   const createFace = async (payload: {
@@ -73,9 +73,7 @@ export function useFirestoreFaces(enabled: boolean) {
     extraPhotos: string[];
     descriptors: Array<{ values: number[] }>;
   }) => {
-    const newId = await createApprovedFaceRecord(payload);
-    await refreshFaces();
-    return newId;
+    return await createApprovedFaceRecord(payload);
   };
 
   return {
@@ -84,7 +82,6 @@ export function useFirestoreFaces(enabled: boolean) {
     approvedFaces: faces.filter((f) => f.status === "aprovado"),
     loadingFaces,
     errorFaces,
-    refreshFaces,
     approveFace,
     deleteFace,
     updateFace,

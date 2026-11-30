@@ -33,7 +33,7 @@ export interface RegisterPayload {
 interface QuickRegisterProps {
   open: boolean;
   capturedImage: string;
-  onRegister: (payload: RegisterPayload) => void;
+  onRegister: (payload: RegisterPayload) => Promise<void> | void;
   onCancel: () => void;
 }
 
@@ -46,6 +46,7 @@ export default function QuickRegister({
   const [name, setName] = useState("");
   const [additionalPhotos, setAdditionalPhotos] = useState<string[]>([]);
   const [lgpdAccepted, setLgpdAccepted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -60,14 +61,19 @@ export default function QuickRegister({
     }
   }, [open]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim() && lgpdAccepted) {
-      onRegister({
-        name: name.trim(),
-        additionalPhotos,
-        lgpdAccepted,
-      });
+    if (name.trim() && lgpdAccepted && !submitting) {
+      setSubmitting(true);
+      try {
+        await onRegister({
+          name: name.trim(),
+          additionalPhotos,
+          lgpdAccepted,
+        });
+      } finally {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -272,6 +278,7 @@ export default function QuickRegister({
           <DialogActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: "flex-end" }}>
             <Button
               onClick={onCancel}
+              disabled={submitting}
               sx={{
                 bgcolor: "action.hover",
                 color: "text.primary",
@@ -287,7 +294,7 @@ export default function QuickRegister({
             <Button
               type="submit"
               variant="contained"
-              disabled={!name.trim() || !lgpdAccepted}
+              disabled={!name.trim() || !lgpdAccepted || submitting}
               disableElevation
               sx={{
                 borderRadius: 2,
@@ -296,7 +303,7 @@ export default function QuickRegister({
                 textTransform: "none",
               }}
             >
-              Enviar Solicitação
+              {submitting ? "Enviando..." : "Enviar Solicitação"}
             </Button>
           </DialogActions>
         </form>

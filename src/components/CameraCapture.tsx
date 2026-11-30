@@ -79,7 +79,9 @@ export default function CameraCapture({
   const [torchOn, setTorchOn] = useState(false);
   const [lightingLevel, setLightingLevel] = useState<"ok" | "low" | "high" | null>(null);
   const [autoScanEnabled, setAutoScanEnabled] = useState(true);
-  const lastAutoScanRef = useRef<number>(0);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const faceDetectedSinceRef = useRef<number | null>(null);
+  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const isMirrored = facingMode === "user" && !uploadPreviewUrl;
 
@@ -133,6 +135,8 @@ export default function CameraCapture({
     setUploadError("");
     setStreamError("");
     setLiveFaceBox(null);
+    setCountdown(null);
+    faceDetectedSinceRef.current = null;
     if (onReset) {
       onReset();
     }
@@ -191,11 +195,24 @@ export default function CameraCapture({
             setLiveFaceBox(box);
 
             if (box && autoScanEnabled && !scanning && !uploadPreviewUrl && faceResults.length === 0) {
-              const now = Date.now();
-              if (now - lastAutoScanRef.current > 1200) {
-                lastAutoScanRef.current = now;
-                capture();
+              if (!faceDetectedSinceRef.current) {
+                faceDetectedSinceRef.current = Date.now();
+                setCountdown(3);
+              } else {
+                const elapsed = Date.now() - faceDetectedSinceRef.current;
+                if (elapsed >= 3000) {
+                  faceDetectedSinceRef.current = null;
+                  setCountdown(null);
+                  capture();
+                } else if (elapsed >= 2000) {
+                  setCountdown(1);
+                } else if (elapsed >= 1000) {
+                  setCountdown(2);
+                }
               }
+            } else if (!box) {
+              faceDetectedSinceRef.current = null;
+              setCountdown(null);
             }
           }
         } catch {
@@ -608,6 +625,48 @@ export default function CameraCapture({
               "&::after": { bottom: -1 },
             }}
           />
+        )}
+
+        {countdown !== null && !uploadPreviewUrl && (
+          <Box
+            sx={{
+              position: "absolute",
+              top: 16,
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 20,
+              bgcolor: "rgba(0, 0, 0, 0.72)",
+              color: "#ffffff",
+              backdropFilter: "blur(8px)",
+              px: 2.2,
+              py: 0.8,
+              borderRadius: "999px",
+              display: "flex",
+              alignItems: "center",
+              gap: 1.2,
+              boxShadow: "0 4px 16px rgba(0,0,0,0.3)",
+              animation: "pulse 1s infinite alternate",
+              "@keyframes pulse": {
+                "0%": { transform: "translateX(-50%) scale(0.98)" },
+                "100%": { transform: "translateX(-50%) scale(1.02)" },
+              },
+            }}
+          >
+            <PhotoCamera
+              sx={{
+                fontSize: 18,
+                color: "#ef4444",
+                animation: "recordBlink 1s infinite alternate",
+                "@keyframes recordBlink": {
+                  "0%": { opacity: 0.4 },
+                  "100%": { opacity: 1 },
+                },
+              }}
+            />
+            <Typography variant="body2" fontWeight={800} sx={{ letterSpacing: 0.3 }}>
+              Tirando foto em {countdown}s...
+            </Typography>
+          </Box>
         )}
 
         {lightingLevel && !uploadPreviewUrl && (

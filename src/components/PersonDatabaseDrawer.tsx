@@ -121,6 +121,8 @@ export default function PersonDatabaseDrawer({
   }>({ open: false, id: "", name: "", isRejection: false });
 
   const [editingFace, setEditingFace] = useState<FirestoreFaceRecord | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editImage, setEditImage] = useState("");
   const [editExtraPhotos, setEditExtraPhotos] = useState<string[]>([]);
@@ -483,7 +485,15 @@ export default function PersonDatabaseDrawer({
                               size="small"
                               variant="contained"
                               disableElevation
-                              onClick={() => onApproveFace(face.id)}
+                              disabled={approvingId === face.id || deletingId === face.id}
+                              onClick={async () => {
+                                setApprovingId(face.id);
+                                try {
+                                  await onApproveFace(face.id);
+                                } finally {
+                                  setApprovingId(null);
+                                }
+                              }}
                               sx={{
                                 bgcolor: "#1e8e3e",
                                 color: "#ffffff",
@@ -496,10 +506,11 @@ export default function PersonDatabaseDrawer({
                                 "&:hover": { bgcolor: "#137333" },
                               }}
                             >
-                              Aprovar
+                              {approvingId === face.id ? "Aprovando..." : "Aprovar"}
                             </Button>
                             <Button
                               size="small"
+                              disabled={approvingId === face.id || deletingId === face.id}
                               onClick={() =>
                                 setConfirmDelete({
                                   open: true,
@@ -520,7 +531,7 @@ export default function PersonDatabaseDrawer({
                                 "&:hover": { bgcolor: "action.selected" },
                               }}
                             >
-                              Rejeitar
+                              {deletingId === face.id ? "Rejeitando..." : "Rejeitar"}
                             </Button>
                           </>
                         ) : (
@@ -589,7 +600,14 @@ export default function PersonDatabaseDrawer({
             : `Tem certeza que deseja excluir o cadastro de "${confirmDelete.name}"? Esta ação removerá a biometria facial e a foto do sistema de forma irreversível.`
         }
         confirmLabel={confirmDelete.isRejection ? "Rejeitar e Apagar" : "Excluir Definitivamente"}
-        onConfirm={() => onDeleteFace(confirmDelete.id)}
+        onConfirm={async () => {
+          setDeletingId(confirmDelete.id);
+          try {
+            await onDeleteFace(confirmDelete.id);
+          } finally {
+            setDeletingId(null);
+          }
+        }}
       />
 
       <Dialog

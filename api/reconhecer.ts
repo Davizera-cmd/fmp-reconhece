@@ -1,6 +1,7 @@
 import { getAdminFirestore } from "./_firebaseAdmin.js";
 
 const FACE_MATCH_DISTANCE_THRESHOLD = 0.50;
+const PHOTO_RELEASE_DISTANCE_THRESHOLD = 0.42;
 const SIMILARITY_DISPLAY_REFERENCE = 0.65;
 const SIMILARITY_DISPLAY_GAMMA = 0.5;
 
@@ -64,12 +65,18 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({ matched: false });
     }
 
+    const confidence = distanceToConfidence(bestMatch.distance);
+    const safePhotoUrl =
+      bestMatch.distance <= PHOTO_RELEASE_DISTANCE_THRESHOLD
+        ? bestMatch.photoDataUrl
+        : undefined;
+
     return res.status(200).json({
       matched: true,
       name: bestMatch.name,
-      photoDataUrl: bestMatch.photoDataUrl,
+      photoDataUrl: safePhotoUrl,
       distance: bestMatch.distance,
-      confidence: distanceToConfidence(bestMatch.distance),
+      confidence,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro interno ao reconhecer rosto.";
