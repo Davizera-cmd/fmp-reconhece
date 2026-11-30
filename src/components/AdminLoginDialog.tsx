@@ -8,7 +8,9 @@ import {
   DialogTitle,
   Stack,
   TextField,
+  Typography,
 } from "@mui/material";
+import { AdminPanelSettings } from "@mui/icons-material";
 
 interface AdminLoginDialogProps {
   open: boolean;
@@ -41,7 +43,10 @@ export function AdminLoginDialog({ open, onClose, onLogin }: AdminLoginDialogPro
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
       <form onSubmit={handleSubmit}>
-        <DialogTitle sx={{ fontWeight: 700 }}>Acesso Administrativo</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 1, color: "primary.main" }}>
+          <AdminPanelSettings color="primary" />
+          Acesso Administrativo
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             {error && <Alert severity="error">{error}</Alert>}

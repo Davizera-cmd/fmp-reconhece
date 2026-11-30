@@ -28,12 +28,14 @@ import {
   Logout,
   Gavel,
   Security,
+  HowToReg,
 } from "@mui/icons-material";
 import CameraCapture, { FaceResult } from "@/components/CameraCapture";
 import QuickRegister, { RegisterPayload } from "@/components/QuickRegister";
 import PersonDatabaseDrawer from "@/components/PersonDatabaseDrawer";
 import { AdminLoginDialog } from "@/components/AdminLoginDialog";
 import { PrivacyTermsDialog } from "@/components/PrivacyTermsDialog";
+import { PublicStatusDialog } from "@/components/PublicStatusDialog";
 import { useFaceRecognition } from "@/hooks/useFaceRecognition";
 import { useAuthAdmin } from "@/hooks/useAuthAdmin";
 import { useFirestoreFaces } from "@/hooks/useFirestoreFaces";
@@ -72,6 +74,7 @@ export default function Index() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [statusListOpen, setStatusListOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const handleMultiCapture = useCallback(
@@ -210,7 +213,7 @@ export default function Index() {
           py: 0.5,
         }}
       >
-        <Container maxWidth="md">
+        <Container maxWidth="lg">
           <Toolbar disableGutters sx={{ justifyContent: "space-between", minHeight: 90 }}>
             <Stack direction="row" alignItems="center" spacing={2.5}>
               <Box
@@ -259,7 +262,31 @@ export default function Index() {
               </Box>
             </Stack>
 
-            <Stack direction="row" spacing={1.5} alignItems="center">
+            <Stack direction="row" spacing={1.2} alignItems="center" sx={{ flexWrap: "nowrap" }}>
+              <Button
+                variant="text"
+                color="inherit"
+                startIcon={<HowToReg fontSize="small" />}
+                onClick={() => setStatusListOpen(true)}
+                sx={{
+                  bgcolor: mode === "light" ? "#f1f3f5" : "#1e1e1e",
+                  color: mode === "light" ? "#212529" : "#f8f9fa",
+                  textTransform: "none",
+                  fontWeight: 600,
+                  fontSize: "0.85rem",
+                  px: 1.8,
+                  py: 0.8,
+                  whiteSpace: "nowrap",
+                  borderRadius: 2.5,
+                  display: { xs: "none", sm: "inline-flex" },
+                  "&:hover": {
+                    bgcolor: mode === "light" ? "#e9ecef" : "#2a2a2a",
+                  },
+                }}
+              >
+                Consultar Status
+              </Button>
+
               <Button
                 variant="text"
                 color="inherit"
@@ -273,6 +300,7 @@ export default function Index() {
                   fontSize: "0.85rem",
                   px: 1.8,
                   py: 0.8,
+                  whiteSpace: "nowrap",
                   borderRadius: 2.5,
                   display: { xs: "none", md: "inline-flex" },
                   "&:hover": {
@@ -524,6 +552,11 @@ export default function Index() {
       <PrivacyTermsDialog
         open={termsOpen}
         onClose={() => setTermsOpen(false)}
+      />
+
+      <PublicStatusDialog
+        open={statusListOpen}
+        onClose={() => setStatusListOpen(false)}
       />
 
       {statusMessage && (
