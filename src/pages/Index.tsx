@@ -65,6 +65,7 @@ export default function Index() {
     modelsLoaded,
     matchAllFacesRemote,
     extractSingleDescriptor,
+    detectLiveFace,
   } = useFaceRecognition();
 
   const [state, setState] = useState<AppState>("camera");
