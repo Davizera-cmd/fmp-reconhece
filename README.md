@@ -1,59 +1,60 @@
 # FMP Reconhece — Sistema de Reconhecimento Facial
 
-Sistema de reconhecimento e identificação facial acadêmico desenvolvido com a identidade visual e padrão institucional da **Faculdade Municipal de Palhoça (FMP)**.
+Sistema acadêmico de reconhecimento e identificação facial desenvolvido com a identidade visual e padrão institucional da **Faculdade Municipal de Palhoça (FMP)**.
 
 ---
 
-## 🎯 Objetivo do Sistema
+## 🎯 Objetivo e Arquitetura
 
-O objetivo deste projeto é fornecer uma plataforma moderna, acessível e intuitiva para autenticação e identificação facial biométrica, atendendo aos seguintes critérios:
-- **Cadastro Facial Simplificado:** Registro restrito ao nome da pessoa e captura de imagem facial, em conformidade com as diretrizes de privacidade e LGPD (sem coleta de dados sensíveis desnecessários).
-- **Identificação Biométrica Precisa:** Detecção de rostos via webcam ou envio de imagem com cálculo de compatibilidade e exibição imediata do nome identificado.
-- **Tratamento de Desconhecidos:** Alerta visual instantâneo para rostos não cadastrados, com opção imediata de inclusão na base de dados.
-- **Persistência e Privacidade:** Armazenamento dos novos cadastros no navegador local do usuário (`localStorage`), garantindo que nenhum dado biométrico sensível seja transmitido para servidores de terceiros.
-- **Design Institucional FMP:** Interface construída com Material Design (MUI), suporte a Modo Claro e Modo Escuro nativos e paleta de cores institucional.
+O projeto fornece uma plataforma moderna e segura para identificação facial biométrica, seguindo os princípios da **LGPD (Lei nº 13.709/2018)**:
+
+- **Coleta Mínima de Dados:** O cadastro armazena apenas o **Nome Completo**, **Fotografia Facial** (comprimida) e o **Vetor Biométrico** (descritor numérico unidirecional de 128 posições). Não há coleta de localização, marcas corporais ou dados sensíveis adicionais.
+- **Reconhecimento Privado no Servidor:** A extração do vetor ocorre localmente no navegador, e a comparação biométrica é executada de forma isolada em funções serverless (`/api/reconhecer`), evitando exposição de fotos ou vetores na rede.
+- **Duplo Limiar de Segurança:** O nome é identificado com distância euclidiana $\le 0.50$, enquanto a exibição da foto cadastrada no card de confirmação só é liberada pelo servidor com alta certeza ($\le 0.33$, equivalente a $\ge 70\%$).
+- **Painel Administrativo Autenticado:** Acesso protegido via **Firebase Authentication** (com cadastro público desativado) e **Firestore Rules**, permitindo aprovar, rejeitar (exclusão definitiva / *drop total*), editar multifotos e exportar/importar backups em JSON.
+- **Consulta Pública Transparente:** Usuários comuns podem acompanhar o status da solicitação (Pendente/Aprovado) pelo nome sem exposição de imagens ou biometria.
 
 ---
 
 ## 🛠️ Tecnologias Utilizadas
 
-- **Framework & Bundler:** [React 18](https://react.dev/) + [Vite](https://vitejs.dev/) + [TypeScript](https://www.typescriptlang.org/)
-- **Inteligência Artificial & Visão Computacional:** [modern-face-api](https://github.com/SujalXplores/modern-face-api) (TensorFlow.js 4.22.0 com redes SSD MobileNetV1, TinyFaceDetector, FaceLandmark68 e FaceRecognitionNet)
-- **Interface & Componentes:** [Material UI (MUI v9)](https://mui.com/) + `@emotion/react` + `@emotion/styled` + `@mui/icons-material`
-- **Roteamento:** [React Router DOM v6](https://reactrouter.com/)
+- **Front-end:** [React 18](https://react.dev/) + [Vite](https://vitejs.dev/) + [TypeScript](https://www.typescriptlang.org/) + [Material UI (MUI)](https://mui.com/)
+- **Visão Computacional:** [modern-face-api](https://github.com/SujalXplores/modern-face-api) (TensorFlow.js 4.22.0 com SSD MobileNetV1, TinyFaceDetector, FaceLandmark68 e FaceRecognitionNet)
+- **Backend Serverless:** [Vercel Functions](https://vercel.com/docs/functions) (`api/reconhecer.ts`, `api/solicitar.ts`, `api/status.ts`)
+- **Banco de Dados & Autenticação:** [Firebase Auth](https://firebase.google.com/docs/auth) + [Cloud Firestore](https://firebase.google.com/docs/firestore)
 
 ---
 
-## 🚀 Instruções de Instalação e Uso
+## 🚀 Instalação e Execução Local
 
 ### Pré-requisitos
 - [Node.js](https://nodejs.org/) (versão 18 ou superior)
-- Navegador moderno com suporte a WebGL e permissão de câmera (Chrome, Edge, Firefox, Brave, Safari)
+- Conta no Firebase (Auth + Firestore) e na Vercel (para rodar as rotas `/api/*`)
 
-### 1. Clonar o Repositório
+### 1. Clonar e Instalar
 ```bash
 git clone https://github.com/Davizera-cmd/fmp-reconhece.git
 cd fmp-reconhece
-```
-
-### 2. Instalar as Dependências
-```bash
 npm install
 ```
 
-### 3. Executar o Projeto em Desenvolvimento
-```bash
-npm run dev
+### 2. Variáveis de Ambiente
+Crie um arquivo `.env.local` na raiz (não versionado) com a chave do Firebase Admin SDK:
+```env
+FIREBASE_SERVICE_ACCOUNT={"type":"service_account","project_id":"..."}
 ```
-Acesse a aplicação no navegador em: `http://localhost:5173/`
 
-### 4. Gerar Build de Produção
+### 3. Executar Localmente
+```bash
+npx vercel dev
+```
+
+### 4. Build de Produção
 ```bash
 npm run build
 ```
-Os arquivos estáticos otimizados serão gerados no diretório `dist/`.
 
 ---
 
 ## 👨‍💻 Desenvolvido por
-Trabalho acadêmico — Faculdade Municipal de Palhoça (FMP)
+Trabalho acadêmico - Faculdade Municipal de Palhoça (FMP)

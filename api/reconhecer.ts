@@ -27,7 +27,11 @@ export default async function handler(req: any, res: any) {
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
     const { descriptor } = body ?? {};
-    if (!Array.isArray(descriptor) || descriptor.length !== 128) {
+    if (
+      !Array.isArray(descriptor) ||
+      descriptor.length !== 128 ||
+      !descriptor.every((v) => typeof v === "number" && Number.isFinite(v))
+    ) {
       return res.status(400).json({ error: "Vetor facial inválido." });
     }
 

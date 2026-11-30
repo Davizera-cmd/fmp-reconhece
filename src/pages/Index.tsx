@@ -439,7 +439,7 @@ export default function Index() {
                   borderColor: "divider",
                 }}
               >
-                <Stack direction="row" spacing={2.2} alignItems="center">
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2.2} alignItems={{ xs: "stretch", sm: "center" }}>
                   <Avatar
                     src={result.person?.imageSrc || undefined}
                     alt={result.person?.name}
@@ -493,7 +493,7 @@ export default function Index() {
               borderColor: "divider",
             }}
           >
-            <Stack direction="row" spacing={2.2} alignItems="center">
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2.2} alignItems={{ xs: "stretch", sm: "center" }}>
               <Avatar
                 sx={{
                   bgcolor: "error.main",

@@ -80,6 +80,7 @@ interface PersonDatabaseDrawerProps {
   onApproveFace: (id: string) => Promise<void>;
   onDeleteFace: (id: string) => Promise<void>;
   onCreateFace?: (payload: {
+    id?: string;
     name: string;
     photoDataUrl: string;
     extraPhotos: string[];
@@ -170,6 +171,7 @@ export default function PersonDatabaseDrawer({
 
   const handleExportJSON = () => {
     const dataToExport = approvedFaces.map((f) => ({
+      id: f.id,
       name: f.name,
       photoDataUrl: f.photoDataUrl,
       extraPhotos: f.extraPhotos || [],
@@ -220,16 +222,30 @@ export default function PersonDatabaseDrawer({
           }
         }
 
-        await onCreateFace({
-          name: item.name,
-          photoDataUrl: item.photoDataUrl,
-          extraPhotos,
-          descriptors,
-        });
+        const existingRecord = item.id
+          ? approvedFaces.find((f) => f.id === item.id)
+          : null;
+
+        if (existingRecord) {
+          await onUpdateFace(existingRecord.id, {
+            name: item.name,
+            photoDataUrl: item.photoDataUrl,
+            extraPhotos,
+            descriptors,
+          });
+        } else {
+          await onCreateFace({
+            id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : undefined,
+            name: item.name,
+            photoDataUrl: item.photoDataUrl,
+            extraPhotos,
+            descriptors,
+          });
+        }
         count++;
       }
 
-      setImportStatus(`${count} cadastro(s) importado(s) com sucesso para o banco!`);
+      setImportStatus(`${count} cadastro(s) processado(s) e sincronizado(s) com sucesso!`);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : "Erro ao importar arquivo JSON.");
     } finally {

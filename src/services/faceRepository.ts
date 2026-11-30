@@ -7,6 +7,7 @@ import {
   query,
   updateDoc,
   addDoc,
+  setDoc,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
@@ -65,12 +66,13 @@ export async function updateFaceRecordData(
 }
 
 export async function createApprovedFaceRecord(payload: {
+  id?: string;
   name: string;
   photoDataUrl: string;
   extraPhotos: string[];
   descriptors: Array<{ values: number[] }>;
 }): Promise<string> {
-  const docRef = await addDoc(collection(db, "faces"), {
+  const data = {
     name: payload.name.trim(),
     photoDataUrl: payload.photoDataUrl,
     extraPhotos: payload.extraPhotos,
@@ -78,6 +80,13 @@ export async function createApprovedFaceRecord(payload: {
     status: "aprovado",
     lgpdAccepted: true,
     createdAt: new Date().toISOString(),
-  });
+  };
+
+  if (payload.id) {
+    await setDoc(doc(db, "faces", payload.id), data);
+    return payload.id;
+  }
+
+  const docRef = await addDoc(collection(db, "faces"), data);
   return docRef.id;
 }
